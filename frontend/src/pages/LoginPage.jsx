@@ -58,26 +58,47 @@ export default function LoginPage() {
         </nav>
       </header>
 
+            <style>{`
+        @keyframes jp-pivot {
+          from { clip-path: polygon(58% 0, 100% 0, 100% 100%, 30% 100%); }
+          to   { clip-path: polygon(0 62%, 100% 36%, 100% 100%, 0 100%); }
+        }
+        @keyframes jp-drift {
+          0%, 100% { transform: translate(0, 0) rotate(0deg); }
+          50%      { transform: translate(6px, -8px) rotate(25deg); }
+        }
+        @keyframes jp-rise {
+          from { opacity: 0; transform: translateY(14px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .jp-split { background: rgba(124, 45, 18, 0.32); animation: jp-pivot 18s ease-in-out infinite alternate; }
+        .jp-pellet { animation: jp-drift 6s ease-in-out infinite; opacity: .55; }
+        .jp-rise { opacity: 0; animation: jp-rise .7s ease-out forwards; }
+        @media (prefers-reduced-motion: reduce) {
+          .jp-split, .jp-pellet { animation: none; }
+          .jp-rise { opacity: 1; animation: none; }
+        }
+      `}</style>
       <main className="mx-auto grid max-w-7xl gap-6 px-4 pb-10 sm:px-8 lg:grid-cols-[1.15fr_1fr]">
         {/* Hero panel */}
         <section
           className="relative hidden overflow-hidden rounded-3xl p-12 text-white lg:flex lg:flex-col lg:justify-between"
           style={{ background: "linear-gradient(160deg, #F97316 0%, #EA580C 55%, #C2410C 100%)" }}
         >
-          {/* diagonal light split, like the reference */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0"
-            style={{ background: "rgba(255,255,255,0.08)", clipPath: "polygon(62% 0, 100% 0, 100% 100%, 38% 100%)" }}
-          />
-          {/* pellet dots */}
-          <div aria-hidden="true" className="absolute right-10 top-1/3 grid grid-cols-6 gap-3 opacity-40">
+          {/* darker region whose edge slowly pivots from steep to shallow (like the reference) */}
+          <div aria-hidden="true" className="jp-split absolute inset-0" />
+          {/* pellets drifting along the moving edge */}
+          <div aria-hidden="true" className="jp-pellets absolute right-[12%] top-[28%] grid grid-cols-6 gap-3">
             {Array.from({ length: 24 }).map((_, i) => (
-              <span key={i} className="h-3 w-3 rounded-[4px] bg-orange-100" style={{ transform: `rotate(${(i * 37) % 90}deg)` }} />
+              <span
+                key={i}
+                className="jp-pellet h-3 w-3 rounded-[4px] bg-orange-100"
+                style={{ animationDelay: `${(i % 6) * -0.9}s`, transform: `rotate(${(i * 37) % 90}deg)` }}
+              />
             ))}
           </div>
 
-          <div className="relative">
+          <div className="jp-rise relative">
             <p className="text-lg font-semibold text-orange-50">Plastic prices, made clear</p>
             <h1 className="mt-4 text-5xl font-bold leading-[1.1]">
               Know the market
@@ -90,8 +111,8 @@ export default function LoginPage() {
           </div>
 
           <ul className="relative mt-12 space-y-4">
-            {POINTS.map((p) => (
-              <li key={p} className="flex items-center gap-4 text-base font-semibold">
+            {POINTS.map((p, i) => (
+              <li key={p} style={{ animationDelay: `${0.35 + i * 0.15}s` }} className="jp-rise flex items-center gap-4 text-base font-semibold">
                 <Check />
                 {p}
               </li>
