@@ -33,8 +33,19 @@ function mulberry32(a) {
   };
 }
 
-/* Granules are painted once on a canvas as a FULL disc of matte pellets around the pivot.
-   The rotating line then keeps only one half of that disc, so the heap is always flush against the line.
+function rrect(ctx, x, y, w, h, rad) {
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+/* Granules are painted once on a canvas as a soft disc of matte pellets around the pivot.
+   The rotating line keeps one half of the disc, so the heap is always flush against the line.
+   Each pellet is a short cylinder seen from above: dark side, lit top face, dark contact shadow.
    Sizes follow the reference: sphere radius r = 10.7% of the hero width, pellet length ~ 0.07 r. */
 function paintGranules(canvas, W, H, px, py, r) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -45,36 +56,61 @@ function paintGranules(canvas, W, H, px, py, r) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
+
+  // dark bed under the heap, so the gaps between granules are deep like in the reference
+  const bed = ctx.createRadialGradient(px, py, 0, px, py, r * 0.66);
+  bed.addColorStop(0, "rgba(22,7,2,.55)");
+  bed.addColorStop(0.75, "rgba(22,7,2,.4)");
+  bed.addColorStop(1, "rgba(22,7,2,0)");
+  ctx.fillStyle = bed;
+  ctx.beginPath();
+  ctx.arc(px, py, r * 0.66, 0, Math.PI * 2);
+  ctx.fill();
+
   const rand = mulberry32(21);
-  const N = 1700;
-  for (let i = 0; i < N; i++) {
-    const spill = rand() < 0.09; // a few loose granules just outside the heap
-    const ang = rand() * Math.PI * 2;
-    const rad = r * (spill ? 0.96 + rand() * 0.2 : Math.sqrt(rand()) * 0.97);
-    const len = r * (0.066 + rand() * 0.022);
-    const th = len * (0.62 + rand() * 0.12);
-    // solid matte plastic: one flat colour per pellet, picked from a few close tones
-    const tones = ["#c24d0e", "#b7450c", "#cc5612", "#ad400b", "#c04a0d"];
-    const base = tones[Math.floor(rand() * tones.length)];
-    ctx.save();
-    ctx.translate(px + Math.cos(ang) * rad, py + Math.sin(ang) * rad);
-    ctx.rotate(rand() * Math.PI);
-    ctx.shadowColor = "rgba(35,10,2,.55)";
-    ctx.shadowBlur = 1.4;
-    ctx.shadowOffsetY = 0.9;
-    ctx.fillStyle = base;
-    const rr = th * 0.28;
-    ctx.beginPath();
-    ctx.moveTo(-len / 2 + rr, -th / 2);
-    ctx.arcTo(len / 2, -th / 2, len / 2, th / 2, rr);
-    ctx.arcTo(len / 2, th / 2, -len / 2, th / 2, rr);
-    ctx.arcTo(-len / 2, th / 2, -len / 2, -th / 2, rr);
-    ctx.arcTo(-len / 2, -th / 2, len / 2, -th / 2, rr);
-    ctx.closePath();
+  const pts = [];
+  const polar = (rad) => {
+    const a = rand() * Math.PI * 2;
+    return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
+  };
+  for (let i = 0; i < 1500; i++) pts.push(polar(r * 0.6 * Math.sqrt(rand())));           // dense core
+  for (let i = 0; i < 520; i++) pts.push(polar(r * (0.55 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
+  for (let i = 0; i < 46; i++) pts.push(polar(r * (0.95 + 0.3 * Math.pow(rand(), 1.2))));  // loose spill
+  pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
+
+  const faces = ["#d0601a", "#c85713", "#d4661d", "#c04e10", "#cc5a16"];
+  const sides = ["#97390a", "#8b320a", "#a03d0c"];
+  for (const [x, y] of pts) {
+    const len = r * (0.046 + rand() * 0.014);
+    const th = len * (0.74 + rand() * 0.14);
+    const ang = rand() * Math.PI;
+    const rad = th * 0.26;
+    const lift = th * 0.15; // the lit face sits toward the light (top-left)
+
+    ctx.save(); // contact shadow
+    ctx.translate(x + len * 0.16, y + th * 0.34);
+    ctx.rotate(ang);
+    ctx.fillStyle = "rgba(16,5,1,.6)";
+    rrect(ctx, -len / 2, -th / 2, len, th, rad);
     ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.lineWidth = Math.max(0.6, r * 0.004);
-    ctx.strokeStyle = "rgba(45,13,3,.5)"; // crisp dark edge so each granule reads as a solid piece
+    ctx.restore();
+
+    ctx.save(); // side of the cylinder
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = sides[Math.floor(rand() * sides.length)];
+    rrect(ctx, -len / 2, -th / 2, len, th, rad);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save(); // lit top face
+    ctx.translate(x - lift, y - lift);
+    ctx.rotate(ang);
+    ctx.fillStyle = faces[Math.floor(rand() * faces.length)];
+    rrect(ctx, -len * 0.46, -th * 0.46, len * 0.92, th * 0.9, rad);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,196,150,.16)"; // faint edge light
+    ctx.lineWidth = Math.max(0.5, r * 0.003);
     ctx.stroke();
     ctx.restore();
   }
@@ -119,6 +155,7 @@ export default function LoginPage() {
   const pelletRef = useRef(null);
   const canvasRef = useRef(null);
   const lineRef = useRef(null);
+  const bandRef = useRef(null);
 
   /* The line turns 360 degrees around a fixed pivot (the circle's centre). The solid circle keeps one
      side of the line and the granules keep the other, so the line covers one and reveals the other. */
@@ -129,7 +166,8 @@ export default function LoginPage() {
     const pelletLayer = pelletRef.current;
     const canvas = canvasRef.current;
     const line = lineRef.current;
-    if (!hero || !sphereLayer || !disc || !pelletLayer || !canvas || !line) return;
+    const band = bandRef.current;
+    if (!hero || !sphereLayer || !disc || !pelletLayer || !canvas || !line || !band) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const PERIOD = 100000; // ms per full turn
     const START = (-80.5 * Math.PI) / 180; // near-vertical, leaning, like the reference
@@ -148,7 +186,8 @@ export default function LoginPage() {
       disc.style.left = `${px - r}px`;
       disc.style.top = `${py - r}px`;
       line.style.left = `${px - 2500}px`;
-      line.style.top = `${py - 1}px`;
+      line.style.top = `${py - 0.5}px`;
+      band.style.height = `${r * 0.38}px`;
       const key = [W, H, px, py, r].map(Math.round).join("|");
       if (key !== paintedKey) {
         paintedKey = key;
@@ -228,14 +267,13 @@ export default function LoginPage() {
         @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
         .jp-sphere { position: absolute; border-radius: 50%;
-          background: radial-gradient(circle at 42% 30%, #c04a0f 0%, #b3430d 62%, #9b3a0b 100%);
-          box-shadow: inset -16px -20px 50px rgba(40,12,3,.28); }
-        /* partial perimeter: visible on one arc, fading out around the rest */
+          background: radial-gradient(circle at 36% 26%, #c8520f 0%, #b8460d 55%, #9d3a0b 100%);
+          box-shadow: inset -18px -22px 56px rgba(30,9,2,.26), 0 0 30px 2px rgba(25,7,2,.14); }
         .jp-rim, .jp-rim-dark { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
-        .jp-rim { border: 3px solid rgba(255,205,160,.55);
-          -webkit-mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.55) 30%, transparent 58%);
-                  mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.55) 30%, transparent 58%); }
-        .jp-rim-dark { border: 3px solid rgba(40,12,3,.55);
+        .jp-rim { border: 2px solid rgba(255,190,140,.34);
+          -webkit-mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 58%);
+                  mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 58%); }
+        .jp-rim-dark { border: 2px solid rgba(25,7,2,.42);
           -webkit-mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%);
                   mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%); }
         .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
@@ -281,13 +319,10 @@ export default function LoginPage() {
           className="relative overflow-hidden rounded-[28px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5"
           style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ea580c 0%, #c8470d 50%, #a53a0c 100%)" }}
         >
-          {/* the line: thin edge with a soft shadow */}
-          <div
-            ref={lineRef}
-            aria-hidden="true"
-            className="absolute"
-            style={{ width: 5000, height: 2, background: "rgba(255,226,200,.28)", boxShadow: "0 0 14px 3px rgba(60,16,4,.28)" }}
-          />
+          {/* the line: a hairline edge and a soft shadow that fades out on the circle's side */}
+          <div ref={lineRef} aria-hidden="true" className="absolute" style={{ width: 5000, height: 1, background: "rgba(25,7,2,.4)" }}>
+            <div ref={bandRef} className="absolute left-0 w-full" style={{ top: 1, background: "linear-gradient(to bottom, rgba(25,7,2,.15), rgba(25,7,2,0))" }} />
+          </div>
           {/* solid circle: keeps one side of the line */}
           <div ref={sphereRef} aria-hidden="true" className="absolute inset-0">
             <div ref={sphereDiscRef} className="jp-sphere"><div className="jp-rim" /><div className="jp-rim-dark" /></div>
