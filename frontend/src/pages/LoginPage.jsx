@@ -53,20 +53,16 @@ function paintGranules(canvas, W, H, px, py, r) {
     const rad = r * (spill ? 0.96 + rand() * 0.2 : Math.sqrt(rand()) * 0.97);
     const len = r * (0.066 + rand() * 0.022);
     const th = len * (0.62 + rand() * 0.12);
-    const t = rand();
-    // matte orange: close to the hero colour, only slightly lighter or darker
-    const c1 = `rgb(${Math.round(196 + t * 30)}, ${Math.round(74 + t * 22)}, ${Math.round(16 + t * 6)})`;
-    const c2 = `rgb(${Math.round(120 + t * 22)}, ${Math.round(44 + t * 10)}, 10)`;
+    // solid matte plastic: one flat colour per pellet, picked from a few close tones
+    const tones = ["#c24d0e", "#b7450c", "#cc5612", "#ad400b", "#c04a0d"];
+    const base = tones[Math.floor(rand() * tones.length)];
     ctx.save();
     ctx.translate(px + Math.cos(ang) * rad, py + Math.sin(ang) * rad);
     ctx.rotate(rand() * Math.PI);
-    ctx.shadowColor = "rgba(40,12,3,.45)";
-    ctx.shadowBlur = 1.6;
-    ctx.shadowOffsetY = 0.8;
-    const g = ctx.createLinearGradient(-len / 2, -th / 2, len / 2, th / 2);
-    g.addColorStop(0, c1);
-    g.addColorStop(1, c2);
-    ctx.fillStyle = g;
+    ctx.shadowColor = "rgba(35,10,2,.55)";
+    ctx.shadowBlur = 1.4;
+    ctx.shadowOffsetY = 0.9;
+    ctx.fillStyle = base;
     const rr = th * 0.28;
     ctx.beginPath();
     ctx.moveTo(-len / 2 + rr, -th / 2);
@@ -76,6 +72,10 @@ function paintGranules(canvas, W, H, px, py, r) {
     ctx.arcTo(-len / 2, -th / 2, len / 2, -th / 2, rr);
     ctx.closePath();
     ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = Math.max(0.6, r * 0.004);
+    ctx.strokeStyle = "rgba(45,13,3,.5)"; // crisp dark edge so each granule reads as a solid piece
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -228,8 +228,16 @@ export default function LoginPage() {
         @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
         .jp-sphere { position: absolute; border-radius: 50%;
-          background: radial-gradient(circle at 42% 28%, #d85a14 0%, #b9440e 48%, #8c340b 100%);
-          box-shadow: inset -22px -26px 70px rgba(40,12,3,.38), inset 10px 14px 40px rgba(255,170,110,.10); }
+          background: radial-gradient(circle at 42% 30%, #c04a0f 0%, #b3430d 62%, #9b3a0b 100%);
+          box-shadow: inset -16px -20px 50px rgba(40,12,3,.28); }
+        /* partial perimeter: visible on one arc, fading out around the rest */
+        .jp-rim, .jp-rim-dark { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+        .jp-rim { border: 3px solid rgba(255,205,160,.55);
+          -webkit-mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.55) 30%, transparent 58%);
+                  mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.55) 30%, transparent 58%); }
+        .jp-rim-dark { border: 3px solid rgba(40,12,3,.55);
+          -webkit-mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%);
+                  mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%); }
         .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
         .jp-rise { opacity: 0; animation: jp-rise 1s cubic-bezier(.22,1,.36,1) forwards; }
         @media (prefers-reduced-motion: reduce) {
@@ -282,7 +290,7 @@ export default function LoginPage() {
           />
           {/* solid circle: keeps one side of the line */}
           <div ref={sphereRef} aria-hidden="true" className="absolute inset-0">
-            <div ref={sphereDiscRef} className="jp-sphere" />
+            <div ref={sphereDiscRef} className="jp-sphere"><div className="jp-rim" /><div className="jp-rim-dark" /></div>
           </div>
           {/* granules: keep the other side of the line */}
           <div ref={pelletRef} aria-hidden="true" className="absolute inset-0">
