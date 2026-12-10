@@ -94,15 +94,17 @@ export default function LoginPage() {
   const pellets = useMemo(makePellets, []);
   const hasContact = Object.values(CONTACT).some(Boolean);
   const heroRef = useRef(null);
-  const wipeRef = useRef(null);
+  const sphereRef = useRef(null);
+  const pelletRef = useRef(null);
 
   /* Wipe: the line rotates 360 degrees around a fixed pivot. Everything on the
      "covered" side of the line is hidden and everything on the other side is revealed,
      so granules and the sphere are gradually covered and uncovered as it turns. */
   useEffect(() => {
     const hero = heroRef.current;
-    const layer = wipeRef.current;
-    if (!hero || !layer) return;
+    const sphereLayer = sphereRef.current;
+    const pelletLayer = pelletRef.current;
+    if (!hero || !sphereLayer || !pelletLayer) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const PERIOD = 90000; // ms for one full turn
     let raf;
@@ -112,7 +114,7 @@ export default function LoginPage() {
       const W = hero.clientWidth;
       const H = hero.clientHeight;
       // pivot = sphere centre, as a fraction of the hero
-      const px = W * (window.innerWidth >= 1024 ? 0.6 : 0.5);
+      const px = W * (window.innerWidth >= 1024 ? 0.55 : 0.5);
       const py = H * 0.5;
       const t = reduce ? 0.2 : ((now - start) % PERIOD) / PERIOD;
       const a = -Math.PI / 3 + t * Math.PI * 2; // line angle
@@ -122,9 +124,13 @@ export default function LoginPage() {
       const p = (x, y) => `${x.toFixed(1)}px ${y.toFixed(1)}px`;
       const A = [px + dx * L, py + dy * L];
       const B = [px - dx * L, py - dy * L];
-      const C = [B[0] + nx * L, B[1] + ny * L];
-      const D = [A[0] + nx * L, A[1] + ny * L];
-      layer.style.clipPath = `polygon(${p(...A)}, ${p(...B)}, ${p(...C)}, ${p(...D)})`;
+      const poly = (sg) => {
+        const C = [B[0] + sg * nx * L, B[1] + sg * ny * L];
+        const D = [A[0] + sg * nx * L, A[1] + sg * ny * L];
+        return `polygon(${p(...A)}, ${p(...B)}, ${p(...C)}, ${p(...D)})`;
+      };
+      sphereLayer.style.clipPath = poly(1);   // sphere keeps one side of the line
+      pelletLayer.style.clipPath = poly(-1);  // granules keep the other side
       if (!reduce) raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -226,12 +232,14 @@ export default function LoginPage() {
         <section
           ref={heroRef}
           className="relative min-h-[680px] overflow-hidden rounded-[32px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5 lg:min-h-[705px]"
-          style={{ "--r": "clamp(90px, 11vw, 200px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
+          style={{ "--r": "clamp(120px, 14vw, 270px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
         >
           {/* Scene: sphere + granules. The wipe layer reveals or hides it along the rotating line. */}
-          <div ref={wipeRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
-            <div className="jp-sphere" style={{ left: "60%", top: "50%" }} />
-            <div className="absolute" style={{ left: "60%", top: "50%", width: 0, height: 0 }}>
+          <div ref={sphereRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
+            <div className="jp-sphere" style={{ left: "55%", top: "50%" }} />
+          </div>
+          <div ref={pelletRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
+            <div className="absolute" style={{ left: "55%", top: "50%", width: 0, height: 0 }}>
               {pellets.map((p, i) => (
                 <span
                   key={i}
