@@ -73,45 +73,60 @@ function paintGranules(canvas, W, H, px, py, r) {
     const a = rand() * Math.PI * 2;
     return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
   };
-  for (let i = 0; i < 1500; i++) pts.push(polar(r * 0.6 * Math.sqrt(rand())));           // dense core
-  for (let i = 0; i < 520; i++) pts.push(polar(r * (0.55 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
+  for (let i = 0; i < 2100; i++) pts.push(polar(r * 0.62 * Math.sqrt(rand())));           // dense core
+  for (let i = 0; i < 640; i++) pts.push(polar(r * (0.56 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
   for (let i = 0; i < 46; i++) pts.push(polar(r * (0.95 + 0.3 * Math.pow(rand(), 1.2))));  // loose spill
   pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
 
-  const faces = ["#d0601a", "#c85713", "#d4661d", "#c04e10", "#cc5a16"];
-  const sides = ["#97390a", "#8b320a", "#a03d0c"];
+  // light comes from the top-left; every pellet is shaded across its width (pillow-like cylinder)
+  const LX = -0.707, LY = -0.707;
+  const lit = ["#cf5e17", "#c85715", "#d46620", "#c05011"];
+  const mid = ["#b24a0d", "#aa450c", "#b94f10"];
+  const dark = ["#77290a", "#6f2509", "#80300a"];
   for (const [x, y] of pts) {
-    const len = r * (0.046 + rand() * 0.014);
-    const th = len * (0.74 + rand() * 0.14);
+    const len = r * (0.058 + rand() * 0.016);
+    const endOn = rand() < 0.16; // a few pellets lie on their end and show as ovals, like the reference
+    const w = endOn ? len * 0.62 : len;
+    const h = endOn ? len * 0.55 : len * (0.68 + rand() * 0.12);
     const ang = rand() * Math.PI;
-    const rad = th * 0.26;
-    const lift = th * 0.15; // the lit face sits toward the light (top-left)
+    const cr = h * 0.2;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    // light direction inside the pellet's own rotated frame
+    const lx = LX * ca + LY * sa;
+    const ly = -LX * sa + LY * ca;
+    const ext = Math.max(w, h) * 0.5;
+    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
-    ctx.save(); // contact shadow
-    ctx.translate(x + len * 0.16, y + th * 0.34);
-    ctx.rotate(ang);
-    ctx.fillStyle = "rgba(16,5,1,.6)";
-    rrect(ctx, -len / 2, -th / 2, len, th, rad);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save(); // side of the cylinder
+    ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
-    ctx.fillStyle = sides[Math.floor(rand() * sides.length)];
-    rrect(ctx, -len / 2, -th / 2, len, th, rad);
+    // soft contact shadow, toward the bottom-right
+    ctx.shadowColor = "rgba(18,5,1,.62)";
+    ctx.shadowBlur = Math.max(1.5, r * 0.012);
+    ctx.shadowOffsetX = r * 0.006;
+    ctx.shadowOffsetY = r * 0.01;
+    const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
+    g.addColorStop(0, pick(lit));
+    g.addColorStop(0.5, pick(mid));
+    g.addColorStop(1, pick(dark));
+    ctx.fillStyle = g;
+    if (endOn) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    } else {
+      rrect(ctx, -w / 2, -h / 2, w, h, cr);
+    }
     ctx.fill();
-    ctx.restore();
-
-    ctx.save(); // lit top face
-    ctx.translate(x - lift, y - lift);
-    ctx.rotate(ang);
-    ctx.fillStyle = faces[Math.floor(rand() * faces.length)];
-    rrect(ctx, -len * 0.46, -th * 0.46, len * 0.92, th * 0.9, rad);
+    ctx.shadowColor = "transparent";
+    // soft highlight on the lit edge
+    ctx.fillStyle = "rgba(255,190,140,.12)";
+    ctx.beginPath();
+    if (endOn) {
+      ctx.ellipse(lx * ext * 0.2, ly * ext * 0.2, w * 0.3, h * 0.28, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(lx * w * 0.14, ly * h * 0.2, w * 0.36, h * 0.26, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,196,150,.16)"; // faint edge light
-    ctx.lineWidth = Math.max(0.5, r * 0.003);
-    ctx.stroke();
     ctx.restore();
   }
 }
