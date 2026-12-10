@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/AuthContext";
 
@@ -33,36 +33,57 @@ function mulberry32(a) {
   };
 }
 
-/* A dense heap of small granules on the right of the sphere, packed like the reference.
-   Units: fraction of the sphere radius (--r). Heap is inside the right half-disc. */
-function makePellets() {
+/* Granules are painted once on a canvas as a FULL disc of matte pellets around the pivot.
+   The rotating line then keeps only one half of that disc, so the heap is always flush against the line.
+   Sizes follow the reference: sphere radius r = 10.7% of the hero width, pellet length ~ 0.07 r. */
+function paintGranules(canvas, W, H, px, py, r) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
   const rand = mulberry32(21);
-  const out = [];
-  const total = 800;
-  for (let i = 0; i < total; i++) {
-    const ang = (rand() - 0.5) * Math.PI * 0.62; // tight fan on the right side
-    const rad = 0.55 + Math.sqrt(rand()) * 0.5; // dense heap spilling over the sphere edge
-    const s = 0.03 + rand() * 0.012;
-    const w = s * (1.2 + rand() * 0.5);
-    const x = Math.cos(ang) * rad + 0.2;
-    const y = Math.sin(ang) * rad * 1.25; // taller than wide, like the reference heap
-    out.push({
-      left: x - w / 2,
-      top: y - s / 2,
-      w,
-      h: s,
-      rot: Math.floor(rand() * 180),
-      delay: -(rand() * 9).toFixed(2),
-      loose: i > total - 30,
-    });
+  const N = 1700;
+  for (let i = 0; i < N; i++) {
+    const spill = rand() < 0.09; // a few loose granules just outside the heap
+    const ang = rand() * Math.PI * 2;
+    const rad = r * (spill ? 0.96 + rand() * 0.2 : Math.sqrt(rand()) * 0.97);
+    const len = r * (0.066 + rand() * 0.022);
+    const th = len * (0.62 + rand() * 0.12);
+    const t = rand();
+    // matte orange: close to the hero colour, only slightly lighter or darker
+    const c1 = `rgb(${Math.round(196 + t * 30)}, ${Math.round(74 + t * 22)}, ${Math.round(16 + t * 6)})`;
+    const c2 = `rgb(${Math.round(120 + t * 22)}, ${Math.round(44 + t * 10)}, 10)`;
+    ctx.save();
+    ctx.translate(px + Math.cos(ang) * rad, py + Math.sin(ang) * rad);
+    ctx.rotate(rand() * Math.PI);
+    ctx.shadowColor = "rgba(40,12,3,.45)";
+    ctx.shadowBlur = 1.6;
+    ctx.shadowOffsetY = 0.8;
+    const g = ctx.createLinearGradient(-len / 2, -th / 2, len / 2, th / 2);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    const rr = th * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(-len / 2 + rr, -th / 2);
+    ctx.arcTo(len / 2, -th / 2, len / 2, th / 2, rr);
+    ctx.arcTo(len / 2, th / 2, -len / 2, th / 2, rr);
+    ctx.arcTo(-len / 2, th / 2, -len / 2, -th / 2, rr);
+    ctx.arcTo(-len / 2, -th / 2, len / 2, -th / 2, rr);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
-  return out;
 }
 
 function Check() {
   return (
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/60 bg-white/15 text-white">
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-orange-700">
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 10.5l4 4 8-9" />
       </svg>
     </span>
@@ -91,35 +112,56 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const pellets = useMemo(makePellets, []);
   const hasContact = Object.values(CONTACT).some(Boolean);
   const heroRef = useRef(null);
   const sphereRef = useRef(null);
+  const sphereDiscRef = useRef(null);
   const pelletRef = useRef(null);
+  const canvasRef = useRef(null);
+  const lineRef = useRef(null);
 
-  /* Wipe: the line rotates 360 degrees around a fixed pivot. Everything on the
-     "covered" side of the line is hidden and everything on the other side is revealed,
-     so granules and the sphere are gradually covered and uncovered as it turns. */
+  /* The line turns 360 degrees around a fixed pivot (the circle's centre). The solid circle keeps one
+     side of the line and the granules keep the other, so the line covers one and reveals the other. */
   useEffect(() => {
     const hero = heroRef.current;
     const sphereLayer = sphereRef.current;
+    const disc = sphereDiscRef.current;
     const pelletLayer = pelletRef.current;
-    if (!hero || !sphereLayer || !pelletLayer) return;
+    const canvas = canvasRef.current;
+    const line = lineRef.current;
+    if (!hero || !sphereLayer || !disc || !pelletLayer || !canvas || !line) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const PERIOD = 90000; // ms for one full turn
+    const PERIOD = 100000; // ms per full turn
+    const START = (-80.5 * Math.PI) / 180; // near-vertical, leaning, like the reference
     let raf;
-    const start = performance.now();
+    let paintedKey = "";
+    const t0 = performance.now();
 
-    const draw = (now) => {
+    const layout = () => {
       const W = hero.clientWidth;
       const H = hero.clientHeight;
-      // pivot = sphere centre, as a fraction of the hero
-      const px = W * (window.innerWidth >= 1024 ? 0.55 : 0.5);
-      const py = H * 0.5;
-      const t = reduce ? 0.2 : ((now - start) % PERIOD) / PERIOD;
-      const a = -Math.PI / 3 + t * Math.PI * 2; // line angle
+      const desk = window.innerWidth >= 1024;
+      const r = desk ? W * 0.107 : W * 0.2; // sphere radius: 10.7% of hero width in the reference
+      const px = desk ? W * 0.502 : W * 0.74;
+      const py = desk ? H * 0.5 : H * 0.2;
+      disc.style.width = disc.style.height = `${r * 2}px`;
+      disc.style.left = `${px - r}px`;
+      disc.style.top = `${py - r}px`;
+      line.style.left = `${px - 2500}px`;
+      line.style.top = `${py - 1}px`;
+      const key = [W, H, px, py, r].map(Math.round).join("|");
+      if (key !== paintedKey) {
+        paintedKey = key;
+        paintGranules(canvas, W, H, px, py, r);
+      }
+      return { W, H, px, py };
+    };
+
+    const draw = (now) => {
+      const { W, H, px, py } = layout();
+      const a = START + (reduce ? 0 : ((now - t0) % PERIOD) / PERIOD) * Math.PI * 2;
       const dx = Math.cos(a), dy = Math.sin(a);
-      const nx = -dy, ny = dx;               // normal: side that keeps the layer
+      const nx = -dy, ny = dx;
       const L = Math.max(W, H) * 3;
       const p = (x, y) => `${x.toFixed(1)}px ${y.toFixed(1)}px`;
       const A = [px + dx * L, py + dy * L];
@@ -129,8 +171,9 @@ export default function LoginPage() {
         const D = [A[0] + sg * nx * L, A[1] + sg * ny * L];
         return `polygon(${p(...A)}, ${p(...B)}, ${p(...C)}, ${p(...D)})`;
       };
-      sphereLayer.style.clipPath = poly(1);   // sphere keeps one side of the line
-      pelletLayer.style.clipPath = poly(-1);  // granules keep the other side
+      sphereLayer.style.clipPath = poly(1);
+      pelletLayer.style.clipPath = poly(-1);
+      line.style.transform = `rotate(${a}rad)`;
       if (!reduce) raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -184,13 +227,9 @@ export default function LoginPage() {
         html { scroll-behavior: smooth; }
         @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
-        .jp-sphere { position: absolute; left: 60%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2);
-          margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); border-radius: 50%;
-          background: radial-gradient(circle at 36% 28%, #fdba74 0%, #f97316 30%, #c2410c 66%, #7c2d12 100%);
-          box-shadow: inset -12px -16px 46px rgba(67,20,7,.5); }
-        .jp-pellet { position: absolute; border-radius: 24%; transform: rotate(var(--rot));
-          background: linear-gradient(135deg, #ffedd5 0%, #fdba74 28%, #ea580c 66%, #7c2d12 100%);
-          box-shadow: .4px .8px 1px rgba(67,20,7,.5); }
+        .jp-sphere { position: absolute; border-radius: 50%;
+          background: radial-gradient(circle at 42% 28%, #d85a14 0%, #b9440e 48%, #8c340b 100%);
+          box-shadow: inset -22px -26px 70px rgba(40,12,3,.38), inset 10px 14px 40px rgba(255,170,110,.10); }
         .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
         .jp-rise { opacity: 0; animation: jp-rise 1s cubic-bezier(.22,1,.36,1) forwards; }
         @media (prefers-reduced-motion: reduce) {
@@ -228,36 +267,29 @@ export default function LoginPage() {
       </nav>
 
       {/* Hero */}
-      <main className="mx-auto max-w-[1760px] px-3 pb-6 pt-4 sm:px-6">
+      <main className="mx-auto max-w-[1920px] px-3 pb-6 pt-4 sm:px-[5vw]">
         <section
           ref={heroRef}
-          className="relative min-h-[680px] overflow-hidden rounded-[32px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5 lg:min-h-[705px]"
-          style={{ "--r": "clamp(120px, 14vw, 270px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
+          className="relative overflow-hidden rounded-[28px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5"
+          style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ea580c 0%, #c8470d 50%, #a53a0c 100%)" }}
         >
-          {/* Scene: sphere + granules. The wipe layer reveals or hides it along the rotating line. */}
-          <div ref={sphereRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
-            <div className="jp-sphere" style={{ left: "55%", top: "50%" }} />
+          {/* the line: thin edge with a soft shadow */}
+          <div
+            ref={lineRef}
+            aria-hidden="true"
+            className="absolute"
+            style={{ width: 5000, height: 2, background: "rgba(255,226,200,.28)", boxShadow: "0 0 14px 3px rgba(60,16,4,.28)" }}
+          />
+          {/* solid circle: keeps one side of the line */}
+          <div ref={sphereRef} aria-hidden="true" className="absolute inset-0">
+            <div ref={sphereDiscRef} className="jp-sphere" />
           </div>
-          <div ref={pelletRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
-            <div className="absolute" style={{ left: "55%", top: "50%", width: 0, height: 0 }}>
-              {pellets.map((p, i) => (
-                <span
-                  key={i}
-                  className={`jp-pellet${p.loose ? " jp-loose" : ""}`}
-                  style={{
-                    "--rot": `${p.rot}deg`,
-                    left: `calc(var(--r) * ${p.left.toFixed(3)})`,
-                    top: `calc(var(--r) * ${p.top.toFixed(3)})`,
-                    width: `calc(var(--r) * ${p.w.toFixed(3)})`,
-                    height: `calc(var(--r) * ${p.h.toFixed(3)})`,
-                    animationDelay: p.loose ? `${p.delay}s` : undefined,
-                  }}
-                />
-              ))}
-            </div>
+          {/* granules: keep the other side of the line */}
+          <div ref={pelletRef} aria-hidden="true" className="absolute inset-0">
+            <canvas ref={canvasRef} className="absolute left-0 top-0" />
           </div>
 
-          <div className="relative z-10 grid gap-10 px-7 py-14 sm:px-14 lg:min-h-[705px] lg:grid-cols-2 lg:items-center lg:py-0 lg:pl-[9%] lg:pr-[6%]">
+          <div className="relative z-10 grid gap-10 px-7 py-14 sm:px-14 lg:min-h-[max(640px,36.7vw)] lg:grid-cols-2 lg:items-center lg:py-0 lg:pl-[9%] lg:pr-[9%]">
             <div className="max-w-xl">
               <p className="jp-rise text-[13px] font-medium uppercase tracking-[0.22em] text-orange-100">Clarity in every price</p>
               <h1
@@ -279,11 +311,11 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <ul className="space-y-6 lg:max-w-[360px] lg:justify-self-end">
+            <ul className="flex flex-col gap-10 lg:w-[69%] lg:justify-self-end">
               {POINTS.map((p, i) => (
                 <li
                   key={p}
-                  className="jp-rise flex items-center gap-4 text-[17px] font-medium leading-snug"
+                  className="jp-rise flex items-center gap-5 text-[19px] font-semibold leading-snug"
                   style={{ animationDelay: `${0.5 + i * 0.14}s`, marginLeft: NUDGE[i] }}
                 >
                   <Check />
