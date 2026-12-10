@@ -4,7 +4,7 @@ export const API_BASE =
   import.meta.env.VITE_API_BASE ||
   "https://jp-pfin.onrender.com";
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
