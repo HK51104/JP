@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../lib/AuthContext";
 
+/* Fill these in to show a working Contact link and section. Empty fields are not shown,
+   and if all three are empty the Contact link is hidden. */
+const CONTACT = { email: "", phone: "", address: "" };
+
 const POINTS = [
   "Prices for 162 plastic products",
   "AI market summaries and trend explanations",
-  "Ask the data in plain English",
+  "The trust of 3 generations over the last 50 years",
   "Price history and alerts in one place",
 ];
-const NUDGE = ["0px", "30px", "38px", "24px"]; // staggered like the reference
+const NUDGE = ["0px", "26px", "34px", "20px"];
 
 function mulberry32(a) {
   return function () {
@@ -19,25 +23,28 @@ function mulberry32(a) {
   };
 }
 
-// Granules: a heap that fills the lower half-disc plus a few loose ones spilling outside.
+// A tight heap of granules filling the lower half-disc, plus a few that rest just outside it.
 // Positions are in units of the sphere radius (--r); y > 0 is "below the line".
 function makePellets() {
-  const rand = mulberry32(7);
+  const rand = mulberry32(11);
   const out = [];
-  for (let i = 0; i < 215; i++) {
-    const loose = i >= 175;
-    const ang = loose ? Math.PI * (0.4 + rand() * 0.58) : Math.PI * rand();
-    const rad = loose ? 1.03 + rand() * 0.5 : Math.sqrt(rand()) * 0.98;
-    const s = (loose ? 0.07 : 0.055) + rand() * 0.04;
-    const w = s * (1 + rand() * 0.6);
+  const total = 450;
+  for (let i = 0; i < total; i++) {
+    const loose = i >= total - 14;
+    const s = (loose ? 0.05 : 0.042) + rand() * 0.02;
+    const w = s * (1 + rand() * 0.35);
+    const ang = loose ? Math.PI * (0.45 + rand() * 0.5) : Math.PI * rand();
+    const rad = loose ? 1.0 + rand() * 0.16 : Math.sqrt(rand()) * 0.97;
+    const x = Math.cos(ang) * rad;
+    const y = Math.max(Math.sin(ang) * rad, s * 0.5); // rest on the line, not across it
     out.push({
-      left: Math.cos(ang) * rad - w / 2,
-      top: Math.sin(ang) * rad - s / 2,
+      left: x - w / 2,
+      top: y - s / 2,
       w,
       h: s,
       rot: Math.floor(rand() * 180),
       loose,
-      delay: -(rand() * 6).toFixed(2),
+      delay: -(rand() * 9).toFixed(2),
     });
   }
   return out;
@@ -45,8 +52,8 @@ function makePellets() {
 
 function Check() {
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-orange-600">
-      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/60 bg-white/15 text-white">
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 10.5l4 4 8-9" />
       </svg>
     </span>
@@ -55,10 +62,14 @@ function Check() {
 
 function Arrow() {
   return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 10h12M11 5l5 5-5 5" />
     </svg>
   );
+}
+
+function scrollToId(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 export default function LoginPage() {
@@ -71,6 +82,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const pellets = useMemo(makePellets, []);
+  const hasContact = Object.values(CONTACT).some(Boolean);
 
   useEffect(() => {
     if (!open) return;
@@ -96,30 +108,35 @@ export default function LoginPage() {
     }
   }
 
-  const pill =
-    "inline-flex items-center gap-4 rounded-2xl bg-orange-50 px-6 py-4 text-base font-semibold text-orange-800 transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-orange-200";
+  const primary =
+    "group inline-flex items-center gap-3 rounded-full bg-white px-7 py-3.5 text-[15px] font-medium text-orange-800 shadow-[0_10px_30px_-12px_rgba(67,20,7,.6)] transition duration-300 hover:-translate-y-0.5 hover:bg-orange-50 focus:outline-none focus:ring-4 focus:ring-white/40";
+  const secondary =
+    "group inline-flex items-center gap-3 rounded-full border border-white/40 bg-white/10 px-7 py-3.5 text-[15px] font-medium text-white backdrop-blur transition duration-300 hover:-translate-y-0.5 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/40";
+  const navBtn = "text-[15px] font-medium text-orange-800/90 transition hover:text-orange-600 focus:outline-none focus-visible:underline";
 
   return (
     <div className="min-h-screen bg-white text-slate-900" style={{ fontFamily: "Poppins, ui-sans-serif, system-ui, sans-serif" }}>
       <style>{`
-        /* The whole scene rotates around ONE fixed point (the sphere centre). */
-        @keyframes jp-axis { from { transform: rotate(-58deg); } to { transform: rotate(34deg); } }
-        @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(5px,-7px) rotate(calc(var(--rot) + 25deg)); } }
-        @keyframes jp-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
-        .jp-rot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; animation: jp-axis 30s ease-in-out infinite alternate; }
+        html { scroll-behavior: smooth; }
+        /* One slow, continuous 360 degree turn around ONE fixed point (the sphere centre). */
+        @keyframes jp-axis { from { transform: rotate(-58deg); } to { transform: rotate(302deg); } }
+        @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
+        @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+        .jp-rot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; animation: jp-axis 90s linear infinite; }
         .jp-plane { position: absolute; left: -4000px; top: 0; width: 8000px; height: 4000px;
-          background: linear-gradient(to bottom, rgba(67,20,7,.30), rgba(67,20,7,.42));
-          box-shadow: 0 -1px 0 rgba(255,255,255,.22), 0 -10px 28px rgba(67,20,7,.25); }
+          background: linear-gradient(to bottom, rgba(67,20,7,.26), rgba(67,20,7,.40));
+          box-shadow: 0 -1px 0 rgba(255,255,255,.20), 0 -14px 34px rgba(67,20,7,.22); }
         .jp-solid { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: var(--r); overflow: hidden; }
         .jp-sphere { width: 100%; height: calc(var(--r) * 2); border-radius: 50%;
-          background: radial-gradient(circle at 38% 30%, #fb923c 0%, #ea580c 42%, #9a3412 78%, #7c2d12 100%);
-          box-shadow: inset -10px -14px 40px rgba(67,20,7,.45); }
-        .jp-pellet { position: absolute; border-radius: 22%; transform: rotate(var(--rot));
-          background: linear-gradient(135deg, #fed7aa 0%, #fb923c 35%, #c2410c 75%, #7c2d12 100%);
-          box-shadow: 1px 2px 3px rgba(67,20,7,.45); }
-        .jp-loose { animation: jp-drift 7s ease-in-out infinite; }
-        .jp-rise { opacity: 0; animation: jp-rise .7s ease-out forwards; }
+          background: radial-gradient(circle at 36% 28%, #fdba74 0%, #f97316 30%, #c2410c 66%, #7c2d12 100%);
+          box-shadow: inset -12px -16px 46px rgba(67,20,7,.5); }
+        .jp-pellet { position: absolute; border-radius: 26%; transform: rotate(var(--rot));
+          background: linear-gradient(135deg, #ffedd5 0%, #fdba74 28%, #ea580c 66%, #7c2d12 100%);
+          box-shadow: .5px 1px 1.5px rgba(67,20,7,.55); }
+        .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
+        .jp-rise { opacity: 0; animation: jp-rise 1s cubic-bezier(.22,1,.36,1) forwards; }
         @media (prefers-reduced-motion: reduce) {
+          html { scroll-behavior: auto; }
           .jp-rot { animation: none; transform: rotate(-20deg); }
           .jp-loose { animation: none; }
           .jp-rise { opacity: 1; animation: none; }
@@ -128,34 +145,25 @@ export default function LoginPage() {
 
       {/* Top bar */}
       <header className="mx-auto flex max-w-[1760px] items-center gap-6 px-6 py-6 sm:px-12">
-        <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight text-orange-600">jp</span>
-          <span className="hidden text-xs font-semibold uppercase tracking-widest text-orange-400 sm:inline">Jagdish Polymers</span>
-        </div>
-        <nav className="ml-6 hidden gap-10 text-[17px] font-semibold text-orange-700 lg:flex" aria-label="Main">
-          <span>Prices</span>
-          <span>Market insights</span>
-          <span>Alerts</span>
-          <span>About us</span>
-          <span>Contact</span>
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-baseline gap-2.5" aria-label="Jagdish Polymers, back to top">
+          <span className="text-[32px] font-semibold leading-none tracking-tight text-orange-600">jp</span>
+          <span className="hidden text-[11px] font-medium uppercase tracking-[0.22em] text-orange-500 sm:inline">Jagdish Polymers</span>
+        </button>
+        <nav className="ml-auto flex items-center gap-8 sm:gap-10" aria-label="Main">
+          <button type="button" onClick={() => scrollToId("about")} className={navBtn}>About us</button>
+          {hasContact && (
+            <button type="button" onClick={() => scrollToId("contact")} className={navBtn}>Contact</button>
+          )}
         </nav>
-        <div className="ml-auto hidden items-center gap-4 md:flex" aria-hidden="true">
-          <div className="flex w-64 items-center gap-3 rounded-2xl bg-orange-50 px-5 py-3.5 text-[17px] font-semibold text-orange-800">
-            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg>
-            Search
-          </div>
-          <div className="rounded-2xl bg-orange-50 px-5 py-3.5 text-sm font-bold text-orange-800">EN</div>
-        </div>
       </header>
 
       {/* Hero */}
-      <main className="mx-auto max-w-[1760px] px-3 pb-10 sm:px-6">
+      <main className="mx-auto max-w-[1760px] px-3 pb-6 sm:px-6">
         <section
-          className="relative min-h-[680px] overflow-hidden rounded-[28px] text-white lg:min-h-[705px]"
+          className="relative min-h-[680px] overflow-hidden rounded-[32px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5 lg:min-h-[705px]"
           style={{ "--r": "clamp(90px, 11.2vw, 205px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
         >
-          {/* Fixed pivot point; everything inside rotates around it */}
-          <div aria-hidden="true" className="absolute h-0 w-0 left-[78%] top-[26%] lg:left-[52%] lg:top-[52%]">
+          <div aria-hidden="true" className="absolute left-[78%] top-[26%] h-0 w-0 lg:left-[52%] lg:top-[52%]">
             <div className="jp-rot">
               <div className="jp-plane" />
               <div className="jp-solid"><div className="jp-sphere" /></div>
@@ -178,21 +186,21 @@ export default function LoginPage() {
 
           <div className="relative z-10 grid gap-10 px-7 py-14 sm:px-14 lg:min-h-[705px] lg:grid-cols-2 lg:items-center lg:py-0 lg:pl-[9%] lg:pr-[6%]">
             <div className="max-w-xl">
-              <p className="jp-rise text-lg font-semibold">Clarity in every price</p>
+              <p className="jp-rise text-[13px] font-medium uppercase tracking-[0.22em] text-orange-100">Clarity in every price</p>
               <h1
-                className="jp-rise mt-4 font-bold leading-[1.05]"
-                style={{ fontSize: "clamp(2.6rem, 4.6vw, 4.9rem)", animationDelay: ".1s" }}
+                className="jp-rise mt-5 font-semibold leading-[1.04] tracking-tight"
+                style={{ fontSize: "clamp(2.5rem, 4.4vw, 4.7rem)", animationDelay: ".12s" }}
               >
                 Plastic raw material prices
               </h1>
-              <p className="jp-rise mt-7 max-w-lg text-lg leading-8 text-orange-50" style={{ animationDelay: ".2s" }}>
+              <p className="jp-rise mt-7 max-w-lg text-[17px] font-light leading-8 text-orange-50" style={{ animationDelay: ".24s" }}>
                 Live and historical prices for PP, HDPE, LDPE, PVC and EVA. Track the market, read AI summaries of what is moving, and ask the data directly.
               </p>
-              <div className="jp-rise mt-9 flex flex-wrap gap-4" style={{ animationDelay: ".3s" }}>
-                <button type="button" onClick={() => { setMode("login"); setError(""); setOpen(true); }} className={pill}>
+              <div className="jp-rise mt-10 flex flex-wrap gap-4" style={{ animationDelay: ".36s" }}>
+                <button type="button" onClick={() => { setMode("login"); setError(""); setOpen(true); }} className={primary}>
                   Log in <Arrow />
                 </button>
-                <button type="button" onClick={continueAsGuest} className={pill}>
+                <button type="button" onClick={continueAsGuest} className={secondary}>
                   Continue as guest <Arrow />
                 </button>
               </div>
@@ -202,8 +210,8 @@ export default function LoginPage() {
               {POINTS.map((p, i) => (
                 <li
                   key={p}
-                  className="jp-rise flex items-center gap-4 text-lg font-semibold"
-                  style={{ animationDelay: `${0.4 + i * 0.15}s`, marginLeft: NUDGE[i] }}
+                  className="jp-rise flex items-center gap-4 text-[17px] font-medium leading-snug"
+                  style={{ animationDelay: `${0.5 + i * 0.14}s`, marginLeft: NUDGE[i] }}
                 >
                   <Check />
                   {p}
@@ -214,29 +222,83 @@ export default function LoginPage() {
         </section>
       </main>
 
+      {/* About us */}
+      <section id="about" className="mx-auto max-w-5xl scroll-mt-6 px-6 py-24 sm:px-12">
+        <div className="grid gap-12 md:grid-cols-[1fr_1.25fr] md:items-start">
+          <div>
+            <p className="text-[13px] font-medium uppercase tracking-[0.22em] text-orange-500">About us</p>
+            <h2 className="mt-4 text-4xl font-semibold leading-tight tracking-tight text-slate-900">
+              Three generations.
+              <br />
+              Fifty years of trust.
+            </h2>
+          </div>
+          <div>
+            <p className="text-[17px] font-light leading-8 text-slate-600">
+              Jagdish Polymers deals in plastic raw materials, including PP, HDPE, LDPE, PVC and EVA. This platform brings the prices, their history and AI-written market summaries together in one place, so you can see what is moving and decide with confidence.
+            </p>
+            <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-orange-100 pt-8">
+              {[
+                ["50+", "years of trust"],
+                ["3", "generations"],
+                ["162", "products tracked"],
+              ].map(([n, l]) => (
+                <div key={l}>
+                  <dt className="text-3xl font-semibold tracking-tight text-orange-600">{n}</dt>
+                  <dd className="mt-1 text-sm text-slate-500">{l}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      {/* Contact (shown only when CONTACT is filled in) */}
+      {hasContact && (
+        <section id="contact" className="mx-auto max-w-5xl scroll-mt-6 px-6 pb-24 sm:px-12">
+          <div className="rounded-[28px] bg-orange-50 px-8 py-12 sm:px-12">
+            <p className="text-[13px] font-medium uppercase tracking-[0.22em] text-orange-500">Contact</p>
+            <h2 className="mt-4 text-3xl font-semibold tracking-tight">Get in touch</h2>
+            <div className="mt-8 space-y-3 text-[17px] text-slate-700">
+              {CONTACT.email && (
+                <p><a className="font-medium text-orange-700 hover:text-orange-900" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></p>
+              )}
+              {CONTACT.phone && (
+                <p><a className="font-medium text-orange-700 hover:text-orange-900" href={`tel:${CONTACT.phone.replace(/\s/g, "")}`}>{CONTACT.phone}</a></p>
+              )}
+              {CONTACT.address && <p className="font-light">{CONTACT.address}</p>}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <footer className="border-t border-orange-100 py-8 text-center text-sm text-slate-400">
+        © {new Date().getFullYear()} Jagdish Polymers
+      </footer>
+
       {/* Login dialog */}
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-orange-950/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-orange-950/55 p-4 backdrop-blur-sm"
           onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <div role="dialog" aria-modal="true" aria-labelledby="auth-title" className="relative w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="auth-title" className="relative w-full max-w-sm rounded-[28px] bg-white p-9 shadow-[0_40px_80px_-30px_rgba(67,20,7,.6)]">
             <button
               type="button"
               aria-label="Close"
               onClick={() => setOpen(false)}
-              className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-xl text-orange-700 hover:bg-orange-50"
+              className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-xl text-orange-700 transition hover:bg-orange-50"
             >
               ×
             </button>
-            <h2 id="auth-title" className="text-2xl font-bold">{mode === "login" ? "Log in" : "Create account"}</h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <h2 id="auth-title" className="text-2xl font-semibold tracking-tight">{mode === "login" ? "Log in" : "Create account"}</h2>
+            <p className="mt-1 text-sm font-light text-slate-500">
               {mode === "login" ? "Welcome back." : "It takes a few seconds."}
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
               <div>
-                <label htmlFor="email" className="mb-1.5 block text-sm font-semibold">Email</label>
+                <label htmlFor="email" className="mb-1.5 block text-sm font-medium">Email</label>
                 <input
                   id="email"
                   type="email"
@@ -245,11 +307,11 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="w-full rounded-full border border-orange-200 bg-white px-5 py-3 text-sm outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-200"
+                  className="w-full rounded-full border border-orange-200 bg-white px-5 py-3 text-sm outline-none transition focus:border-orange-500 focus:ring-4 focus:ring-orange-100"
                 />
               </div>
               <div>
-                <label htmlFor="password" className="mb-1.5 block text-sm font-semibold">Password</label>
+                <label htmlFor="password" className="mb-1.5 block text-sm font-medium">Password</label>
                 <div className="relative">
                   <input
                     id="password"
@@ -258,12 +320,12 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Your password"
-                    className="w-full rounded-full border border-orange-200 bg-white px-5 py-3 pr-20 text-sm outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-200"
+                    className="w-full rounded-full border border-orange-200 bg-white px-5 py-3 pr-20 text-sm outline-none transition focus:border-orange-500 focus:ring-4 focus:ring-orange-100"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-orange-700 hover:text-orange-900"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-orange-700 hover:text-orange-900"
                   >
                     {showPassword ? "Hide" : "Show"}
                   </button>
@@ -277,18 +339,18 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-full bg-orange-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-orange-700 focus:outline-none focus:ring-4 focus:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-70"
+                className="w-full rounded-full bg-orange-600 px-6 py-3 text-sm font-medium text-white shadow-[0_12px_28px_-14px_rgba(194,65,12,.9)] transition hover:bg-orange-700 focus:outline-none focus:ring-4 focus:ring-orange-200 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {loading ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
               </button>
             </form>
 
-            <p className="mt-5 text-center text-sm text-slate-600">
+            <p className="mt-5 text-center text-sm text-slate-500">
               {mode === "login" ? "New here? " : "Already have an account? "}
               <button
                 type="button"
                 onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}
-                className="font-semibold text-orange-700 hover:text-orange-900"
+                className="font-medium text-orange-700 hover:text-orange-900"
               >
                 {mode === "login" ? "Create an account" : "Log in"}
               </button>
@@ -296,7 +358,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={continueAsGuest}
-              className="mt-4 w-full rounded-full border-2 border-orange-600 bg-white px-6 py-3 text-sm font-semibold text-orange-700 transition hover:bg-orange-50 focus:outline-none focus:ring-4 focus:ring-orange-300"
+              className="mt-4 w-full rounded-full border border-orange-300 bg-white px-6 py-3 text-sm font-medium text-orange-700 transition hover:bg-orange-50 focus:outline-none focus:ring-4 focus:ring-orange-100"
             >
               Continue as guest
             </button>
