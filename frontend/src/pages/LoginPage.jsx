@@ -73,60 +73,74 @@ function paintGranules(canvas, W, H, px, py, r) {
     const a = rand() * Math.PI * 2;
     return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
   };
-  for (let i = 0; i < 2100; i++) pts.push(polar(r * 0.62 * Math.sqrt(rand())));           // dense core
-  for (let i = 0; i < 640; i++) pts.push(polar(r * (0.56 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
-  for (let i = 0; i < 46; i++) pts.push(polar(r * (0.95 + 0.3 * Math.pow(rand(), 1.2))));  // loose spill
+  for (let i = 0; i < 1450; i++) pts.push(polar(r * 0.6 * Math.sqrt(rand())));           // dense core
+  for (let i = 0; i < 420; i++) pts.push(polar(r * (0.54 + 0.32 * Math.pow(rand(), 1.6)))); // thinning edge
+  for (let i = 0; i < 34; i++) pts.push(polar(r * (0.95 + 0.28 * Math.pow(rand(), 1.2))));  // loose spill
   pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
 
-  // light comes from the top-left; every pellet is shaded across its width (pillow-like cylinder)
-  const LX = -0.707, LY = -0.707;
-  const lit = ["#cf5e17", "#c85715", "#d46620", "#c05011"];
-  const mid = ["#b24a0d", "#aa450c", "#b94f10"];
-  const dark = ["#77290a", "#6f2509", "#80300a"];
+  // Most granules lie on their side (a curved barrel shaded across its width); some stand on end
+  // and show a flat oval top with a darker wall. Light comes from the top-left.
+  const LX = -0.6, LY = -0.8;
+  const lit = ["#dc6c24", "#d6641e", "#e07329", "#d05c18"];
+  const midT = ["#c4540f", "#bc4f0e", "#cb5a14"];
+  const dark = ["#7e2f0a", "#762b09", "#86330b"];
+  const wallT = ["#8e350b", "#852f0a", "#933b0c"];
   for (const [x, y] of pts) {
-    const len = r * (0.058 + rand() * 0.016);
-    const endOn = rand() < 0.16; // a few pellets lie on their end and show as ovals, like the reference
-    const w = endOn ? len * 0.62 : len;
-    const h = endOn ? len * 0.55 : len * (0.68 + rand() * 0.12);
+    const standing = rand() < 0.22;
+    const len = r * (0.05 + rand() * 0.013);
     const ang = rand() * Math.PI;
-    const cr = h * 0.2;
     const ca = Math.cos(ang), sa = Math.sin(ang);
-    // light direction inside the pellet's own rotated frame
-    const lx = LX * ca + LY * sa;
-    const ly = -LX * sa + LY * ca;
-    const ext = Math.max(w, h) * 0.5;
-    const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(ang);
-    // soft contact shadow, toward the bottom-right
-    ctx.shadowColor = "rgba(18,5,1,.62)";
-    ctx.shadowBlur = Math.max(1.5, r * 0.012);
-    ctx.shadowOffsetX = r * 0.006;
-    ctx.shadowOffsetY = r * 0.01;
-    const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
-    g.addColorStop(0, pick(lit));
-    g.addColorStop(0.5, pick(mid));
-    g.addColorStop(1, pick(dark));
-    ctx.fillStyle = g;
-    if (endOn) {
+
+    if (standing) {
+      const w = len * 0.72;
+      const h = len * 0.62;
+      const depth = Math.max(1.2, len * 0.34);
+      const wall = wallT[Math.floor(rand() * wallT.length)];
+      ctx.save(); // contact shadow
+      ctx.translate(depth * 0.6, depth * 1.2);
+      ctx.fillStyle = "rgba(16,5,1,.5)";
       ctx.beginPath();
-      ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, w / 2, h / 2, ang, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      for (let k = 3; k >= 1; k--) {
+        ctx.fillStyle = wall;
+        ctx.beginPath();
+        ctx.ellipse(0, (depth * k) / 3, w / 2, h / 2, ang, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = lit[Math.floor(rand() * lit.length)];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w / 2, h / 2, ang, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,196,150,.22)";
+      ctx.lineWidth = Math.max(0.5, r * 0.003);
+      ctx.stroke();
     } else {
-      rrect(ctx, -w / 2, -h / 2, w, h, cr);
+      const w = len;
+      const h = len * (0.6 + rand() * 0.1);
+      const lx = LX * ca + LY * sa; // light direction inside the pellet's own frame
+      const ly = -LX * sa + LY * ca;
+      const ext = (Math.abs(lx) * w + Math.abs(ly) * h) / 2;
+      ctx.rotate(ang);
+      ctx.shadowColor = "rgba(16,5,1,.6)";
+      ctx.shadowBlur = Math.max(1.4, r * 0.01);
+      ctx.shadowOffsetX = r * 0.006;
+      ctx.shadowOffsetY = r * 0.011;
+      const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
+      g.addColorStop(0, lit[Math.floor(rand() * lit.length)]);
+      g.addColorStop(0.38, midT[Math.floor(rand() * midT.length)]);
+      g.addColorStop(1, dark[Math.floor(rand() * dark.length)]);
+      ctx.fillStyle = g;
+      rrect(ctx, -w / 2, -h / 2, w, h, h * 0.3);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "rgba(30,9,2,.38)"; // crisp edge so neighbouring granules stay distinct
+      ctx.lineWidth = Math.max(0.5, r * 0.0035);
+      ctx.stroke();
     }
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    // soft highlight on the lit edge
-    ctx.fillStyle = "rgba(255,190,140,.12)";
-    ctx.beginPath();
-    if (endOn) {
-      ctx.ellipse(lx * ext * 0.2, ly * ext * 0.2, w * 0.3, h * 0.28, 0, 0, Math.PI * 2);
-    } else {
-      ctx.ellipse(lx * w * 0.14, ly * h * 0.2, w * 0.36, h * 0.26, 0, 0, Math.PI * 2);
-    }
-    ctx.fill();
     ctx.restore();
   }
 }
@@ -351,12 +365,12 @@ export default function LoginPage() {
             <div className="max-w-xl">
               <p className="jp-rise text-[13px] font-medium uppercase tracking-[0.22em] text-orange-100">Clarity in every price</p>
               <h1
-                className="jp-rise mt-5 font-semibold leading-[1.04] tracking-tight"
+                className="jp-rise mt-5 font-semibold leading-[1.04] tracking-tight [text-shadow:0_2px_16px_rgba(60,16,4,.25)]"
                 style={{ fontSize: "clamp(2.5rem, 4.4vw, 4.7rem)", animationDelay: ".12s" }}
               >
                 Plastic raw material prices
               </h1>
-              <p className="jp-rise mt-7 max-w-lg text-[17px] font-light leading-8 text-orange-50" style={{ animationDelay: ".24s" }}>
+              <p className="jp-rise mt-7 max-w-xl text-[17px] font-light leading-8 text-orange-50 [text-shadow:0_1px_10px_rgba(60,16,4,.35)]" style={{ animationDelay: ".24s" }}>
                 Live and historical prices for PP, HDPE, LDPE, PVC and EVA. Track the market, read AI summaries of what is moving, and ask the data directly.
               </p>
               <div className="jp-rise mt-10 flex flex-wrap gap-4" style={{ animationDelay: ".36s" }}>
