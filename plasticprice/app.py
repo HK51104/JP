@@ -9,6 +9,8 @@ import psycopg2
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from auth import router as auth_router
+
 # ============================================================
 # APP
 # ============================================================
@@ -54,6 +56,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router)
 
 # ============================================================
 # DATABASE
