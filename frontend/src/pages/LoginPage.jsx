@@ -145,6 +145,52 @@ function paintGranules(canvas, W, H, px, py, r) {
   }
 }
 
+function drawBall(ctx, px, py, r) {
+  ctx.save();
+  ctx.shadowColor = "rgba(25,7,2,.35)"; // soft halo on the plane
+  ctx.shadowBlur = r * 0.18;
+  ctx.fillStyle = "#a9400c";
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const body = ctx.createRadialGradient(px - r * 0.25, py - r * 0.35, r * 0.1, px, py, r * 1.02);
+  body.addColorStop(0, "#c6510f");
+  body.addColorStop(0.55, "#ae420c");
+  body.addColorStop(0.9, "#8f350a");
+  body.addColorStop(1, "#7a2b08");
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  const shade = ctx.createLinearGradient(px - r * 0.5, py - r * 0.5, px + r * 0.8, py + r * 0.9);
+  shade.addColorStop(0.45, "rgba(30,9,2,0)");
+  shade.addColorStop(1, "rgba(30,9,2,.3)");
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // perimeter, visible on part of the circle only
+  const light = ctx.createLinearGradient(px - r, py - r, px, py);
+  light.addColorStop(0, "rgba(255,190,140,.38)");
+  light.addColorStop(1, "rgba(255,190,140,0)");
+  const darkRim = ctx.createLinearGradient(px + r, py + r, px, py);
+  darkRim.addColorStop(0, "rgba(25,7,2,.45)");
+  darkRim.addColorStop(1, "rgba(25,7,2,0)");
+  ctx.lineWidth = Math.max(1.5, r * 0.012);
+  ctx.strokeStyle = light;
+  ctx.beginPath();
+  ctx.arc(px, py, r - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = darkRim;
+  ctx.beginPath();
+  ctx.arc(px, py, r - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
 function Check() {
   return (
     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-orange-700">
@@ -179,77 +225,99 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const hasContact = Object.values(CONTACT).some(Boolean);
   const heroRef = useRef(null);
-  const sphereRef = useRef(null);
-  const sphereDiscRef = useRef(null);
-  const pelletRef = useRef(null);
   const canvasRef = useRef(null);
-  const lineRef = useRef(null);
-  const bandRef = useRef(null);
 
-  /* The line turns 360 degrees around a fixed pivot (the circle's centre). The solid circle keeps one
-     side of the line and the granules keep the other, so the line covers one and reveals the other. */
+  /* One canvas draws everything each frame: the plane shading, the soft shadow along the line,
+     the circle (one side of the line) and the heap of granules (the other side), so nothing flickers.
+     The line turns 360 degrees around a fixed pivot (the circle's centre). */
   useEffect(() => {
     const hero = heroRef.current;
-    const sphereLayer = sphereRef.current;
-    const disc = sphereDiscRef.current;
-    const pelletLayer = pelletRef.current;
     const canvas = canvasRef.current;
-    const line = lineRef.current;
-    const band = bandRef.current;
-    if (!hero || !sphereLayer || !disc || !pelletLayer || !canvas || !line || !band) return;
+    if (!hero || !canvas) return;
+    const ctx = canvas.getContext("2d");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const PERIOD = 100000; // ms per full turn
-    const START = (-80.5 * Math.PI) / 180; // near-vertical, leaning, like the reference
-    let raf;
-    let paintedKey = "";
+    const START = (-80.5 * Math.PI) / 180;
+    let W = 0, H = 0, dpr = 1, px = 0, py = 0, r = 0, heap = null, hs = 0, raf = 0;
     const t0 = performance.now();
 
-    const layout = () => {
-      const W = hero.clientWidth;
-      const H = hero.clientHeight;
+    const setup = () => {
+      W = hero.clientWidth;
+      H = hero.clientHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
       const desk = window.innerWidth >= 1024;
-      const r = desk ? W * 0.107 : W * 0.2; // sphere radius: 10.7% of hero width in the reference
-      const px = desk ? W * 0.502 : W * 0.74;
-      const py = desk ? H * 0.5 : H * 0.2;
-      disc.style.width = disc.style.height = `${r * 2}px`;
-      disc.style.left = `${px - r}px`;
-      disc.style.top = `${py - r}px`;
-      line.style.left = `${px - 2500}px`;
-      line.style.top = `${py - 0.5}px`;
-      band.style.height = `${r * 0.38}px`;
-      const key = [W, H, px, py, r].map(Math.round).join("|");
-      if (key !== paintedKey) {
-        paintedKey = key;
-        paintGranules(canvas, W, H, px, py, r);
-      }
-      return { W, H, px, py };
+      r = desk ? W * 0.107 : W * 0.2; // circle radius: 10.7% of the hero width, like the reference
+      px = desk ? W * 0.502 : W * 0.74;
+      py = desk ? H * 0.5 : H * 0.2;
+      hs = Math.ceil(r * 2.9);
+      heap = document.createElement("canvas"); // the heap is painted once, then only copied each frame
+      paintGranules(heap, hs, hs, hs / 2, hs / 2, r);
     };
 
-    const draw = (now) => {
-      const { W, H, px, py } = layout();
+    const frame = (now) => {
       const a = START + (reduce ? 0 : ((now - t0) % PERIOD) / PERIOD) * Math.PI * 2;
       const dx = Math.cos(a), dy = Math.sin(a);
       const nx = -dy, ny = dx;
       const L = Math.max(W, H) * 3;
-      const p = (x, y) => `${x.toFixed(1)}px ${y.toFixed(1)}px`;
       const A = [px + dx * L, py + dy * L];
       const B = [px - dx * L, py - dy * L];
-      const poly = (sg) => {
-        const C = [B[0] + sg * nx * L, B[1] + sg * ny * L];
-        const D = [A[0] + sg * nx * L, A[1] + sg * ny * L];
-        return `polygon(${p(...A)}, ${p(...B)}, ${p(...C)}, ${p(...D)})`;
+      const clipSide = (sg) => {
+        ctx.beginPath();
+        ctx.moveTo(A[0], A[1]);
+        ctx.lineTo(B[0], B[1]);
+        ctx.lineTo(B[0] + sg * nx * L, B[1] + sg * ny * L);
+        ctx.lineTo(A[0] + sg * nx * L, A[1] + sg * ny * L);
+        ctx.closePath();
+        ctx.clip();
       };
-      sphereLayer.style.clipPath = poly(1);
-      pelletLayer.style.clipPath = poly(-1);
-      line.style.transform = `rotate(${a}rad)`;
-      if (!reduce) raf = requestAnimationFrame(draw);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      // circle side: slightly darker plane, soft shadow along the line, then the circle
+      ctx.save();
+      clipSide(1);
+      ctx.fillStyle = "rgba(22,6,2,.12)";
+      ctx.fillRect(0, 0, W, H);
+      const band = ctx.createLinearGradient(px, py, px + nx * r * 0.42, py + ny * r * 0.42);
+      band.addColorStop(0, "rgba(25,7,2,.2)");
+      band.addColorStop(1, "rgba(25,7,2,0)");
+      ctx.fillStyle = band;
+      ctx.fillRect(0, 0, W, H);
+      drawBall(ctx, px, py, r);
+      ctx.restore();
+
+      // granule side
+      ctx.save();
+      clipSide(-1);
+      ctx.drawImage(heap, px - hs / 2, py - hs / 2, hs, hs);
+      ctx.restore();
+
+      // thin edge of the line
+      ctx.strokeStyle = "rgba(25,7,2,.4)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(A[0], A[1]);
+      ctx.lineTo(B[0], B[1]);
+      ctx.stroke();
+
+      if (!reduce) raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(draw);
-    const onResize = () => requestAnimationFrame(draw);
-    window.addEventListener("resize", onResize);
+
+    setup();
+    raf = requestAnimationFrame(frame);
+    const ro = new ResizeObserver(() => {
+      setup();
+      if (reduce) frame(performance.now());
+    });
+    ro.observe(hero);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", onResize);
+      ro.disconnect();
     };
   }, []);
 
@@ -294,22 +362,9 @@ export default function LoginPage() {
       <style>{`
         html { scroll-behavior: smooth; }
         @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
-        .jp-sphere { position: absolute; border-radius: 50%;
-          background: radial-gradient(circle at 36% 26%, #c8520f 0%, #b8460d 55%, #9d3a0b 100%);
-          box-shadow: inset -18px -22px 56px rgba(30,9,2,.26), 0 0 30px 2px rgba(25,7,2,.14); }
-        .jp-rim, .jp-rim-dark { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
-        .jp-rim { border: 2px solid rgba(255,190,140,.34);
-          -webkit-mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 58%);
-                  mask-image: linear-gradient(145deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 58%); }
-        .jp-rim-dark { border: 2px solid rgba(25,7,2,.42);
-          -webkit-mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%);
-                  mask-image: linear-gradient(325deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 56%); }
-        .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
         .jp-rise { opacity: 0; animation: jp-rise 1s cubic-bezier(.22,1,.36,1) forwards; }
         @media (prefers-reduced-motion: reduce) {
           html { scroll-behavior: auto; }
-          .jp-loose { animation: none; }
           .jp-rise { opacity: 1; animation: none; }
         }
       `}</style>
@@ -348,18 +403,7 @@ export default function LoginPage() {
           className="relative overflow-hidden rounded-[28px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5"
           style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ea580c 0%, #c8470d 50%, #a53a0c 100%)" }}
         >
-          {/* the line: a hairline edge and a soft shadow that fades out on the circle's side */}
-          <div ref={lineRef} aria-hidden="true" className="absolute" style={{ width: 5000, height: 1, background: "rgba(25,7,2,.4)" }}>
-            <div ref={bandRef} className="absolute left-0 w-full" style={{ top: 1, background: "linear-gradient(to bottom, rgba(25,7,2,.15), rgba(25,7,2,0))" }} />
-          </div>
-          {/* solid circle: keeps one side of the line */}
-          <div ref={sphereRef} aria-hidden="true" className="absolute inset-0">
-            <div ref={sphereDiscRef} className="jp-sphere"><div className="jp-rim" /><div className="jp-rim-dark" /></div>
-          </div>
-          {/* granules: keep the other side of the line */}
-          <div ref={pelletRef} aria-hidden="true" className="absolute inset-0">
-            <canvas ref={canvasRef} className="absolute left-0 top-0" />
-          </div>
+          <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0" />
 
           <div className="relative z-10 grid gap-10 px-7 py-14 sm:px-14 lg:min-h-[max(640px,36.7vw)] lg:grid-cols-2 lg:items-center lg:py-0 lg:pl-[9%] lg:pr-[9%]">
             <div className="max-w-xl">
