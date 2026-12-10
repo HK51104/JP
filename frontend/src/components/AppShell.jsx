@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 
 import ThemeToggle from "./ThemeToggle";
+import AuthBadge from "./AuthBadge";
 
 import { api, useApi } from "../api";
 
@@ -383,6 +384,7 @@ export default function AppShell({ children }) {
 
             {/* Theme toggle */}
 
+            <AuthBadge />
             <ThemeToggle />
 
             {/* -----------------------------------------------------
