@@ -1,9 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/AuthContext";
 
-/* Fill these in to show a working Contact link and section. Empty fields are not shown,
-   and if all three are empty the Contact link is hidden. */
+/* Contact details. Fill these in to show the Contact section. Empty fields stay hidden. */
 const CONTACT = { email: "", phone: "", address: "" };
+
+/* Nav tabs. A tab with a `path` enters the app as a guest and opens that page.
+   A tab with a `section` scrolls to a section on this page. */
+const NAV = [
+  { label: "Prices", path: "/products" },
+  { label: "Market insights", path: "/" },
+  { label: "Alerts", path: "/alerts" },
+  { label: "About us", section: "about" },
+  { label: "Contact", section: "contact" },
+];
 
 const POINTS = [
   "Prices for 162 plastic products",
@@ -23,28 +33,27 @@ function mulberry32(a) {
   };
 }
 
-// A tight heap of granules filling the lower half-disc, plus a few that rest just outside it.
-// Positions are in units of the sphere radius (--r); y > 0 is "below the line".
+/* A dense heap of small granules on the right of the sphere, packed like the reference.
+   Units: fraction of the sphere radius (--r). Heap is inside the right half-disc. */
 function makePellets() {
-  const rand = mulberry32(11);
+  const rand = mulberry32(21);
   const out = [];
-  const total = 450;
+  const total = 800;
   for (let i = 0; i < total; i++) {
-    const loose = i >= total - 14;
-    const s = (loose ? 0.05 : 0.042) + rand() * 0.02;
-    const w = s * (1 + rand() * 0.35);
-    const ang = loose ? Math.PI * (0.45 + rand() * 0.5) : Math.PI * rand();
-    const rad = loose ? 1.0 + rand() * 0.16 : Math.sqrt(rand()) * 0.97;
-    const x = Math.cos(ang) * rad;
-    const y = Math.max(Math.sin(ang) * rad, s * 0.5); // rest on the line, not across it
+    const ang = (rand() - 0.5) * Math.PI * 0.62; // tight fan on the right side
+    const rad = 0.55 + Math.sqrt(rand()) * 0.5; // dense heap spilling over the sphere edge
+    const s = 0.03 + rand() * 0.012;
+    const w = s * (1.2 + rand() * 0.5);
+    const x = Math.cos(ang) * rad + 0.2;
+    const y = Math.sin(ang) * rad * 1.25; // taller than wide, like the reference heap
     out.push({
       left: x - w / 2,
       top: y - s / 2,
       w,
       h: s,
       rot: Math.floor(rand() * 180),
-      loose,
       delay: -(rand() * 9).toFixed(2),
+      loose: i > total - 30,
     });
   }
   return out;
@@ -74,6 +83,7 @@ function scrollToId(id) {
 
 export default function LoginPage() {
   const { authenticate, continueAsGuest } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -83,6 +93,48 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const pellets = useMemo(makePellets, []);
   const hasContact = Object.values(CONTACT).some(Boolean);
+  const heroRef = useRef(null);
+  const wipeRef = useRef(null);
+
+  /* Wipe: the line rotates 360 degrees around a fixed pivot. Everything on the
+     "covered" side of the line is hidden and everything on the other side is revealed,
+     so granules and the sphere are gradually covered and uncovered as it turns. */
+  useEffect(() => {
+    const hero = heroRef.current;
+    const layer = wipeRef.current;
+    if (!hero || !layer) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const PERIOD = 90000; // ms for one full turn
+    let raf;
+    const start = performance.now();
+
+    const draw = (now) => {
+      const W = hero.clientWidth;
+      const H = hero.clientHeight;
+      // pivot = sphere centre, as a fraction of the hero
+      const px = W * (window.innerWidth >= 1024 ? 0.6 : 0.5);
+      const py = H * 0.5;
+      const t = reduce ? 0.2 : ((now - start) % PERIOD) / PERIOD;
+      const a = -Math.PI / 3 + t * Math.PI * 2; // line angle
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const nx = -dy, ny = dx;               // normal: side that keeps the layer
+      const L = Math.max(W, H) * 3;
+      const p = (x, y) => `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+      const A = [px + dx * L, py + dy * L];
+      const B = [px - dx * L, py - dy * L];
+      const C = [B[0] + nx * L, B[1] + ny * L];
+      const D = [A[0] + nx * L, A[1] + ny * L];
+      layer.style.clipPath = `polygon(${p(...A)}, ${p(...B)}, ${p(...C)}, ${p(...D)})`;
+      if (!reduce) raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    const onResize = () => requestAnimationFrame(draw);
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -90,6 +142,12 @@ export default function LoginPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+
+  function goTo(item) {
+    if (item.section) return scrollToId(item.section);
+    continueAsGuest();
+    navigate(item.path);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -118,55 +176,62 @@ export default function LoginPage() {
     <div className="min-h-screen bg-white text-slate-900" style={{ fontFamily: "Poppins, ui-sans-serif, system-ui, sans-serif" }}>
       <style>{`
         html { scroll-behavior: smooth; }
-        /* One slow, continuous 360 degree turn around ONE fixed point (the sphere centre). */
-        @keyframes jp-axis { from { transform: rotate(-58deg); } to { transform: rotate(302deg); } }
-        @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
         @keyframes jp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-        .jp-rot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; animation: jp-axis 90s linear infinite; }
-        .jp-plane { position: absolute; left: -4000px; top: 0; width: 8000px; height: 4000px;
-          background: linear-gradient(to bottom, rgba(67,20,7,.26), rgba(67,20,7,.40));
-          box-shadow: 0 -1px 0 rgba(255,255,255,.20), 0 -14px 34px rgba(67,20,7,.22); }
-        .jp-solid { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: var(--r); overflow: hidden; }
-        .jp-sphere { width: 100%; height: calc(var(--r) * 2); border-radius: 50%;
+        @keyframes jp-drift { 0%,100% { transform: translate(0,0) rotate(var(--rot)); } 50% { transform: translate(2px,-3px) rotate(calc(var(--rot) + 12deg)); } }
+        .jp-sphere { position: absolute; left: 60%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2);
+          margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); border-radius: 50%;
           background: radial-gradient(circle at 36% 28%, #fdba74 0%, #f97316 30%, #c2410c 66%, #7c2d12 100%);
           box-shadow: inset -12px -16px 46px rgba(67,20,7,.5); }
-        .jp-pellet { position: absolute; border-radius: 26%; transform: rotate(var(--rot));
+        .jp-pellet { position: absolute; border-radius: 24%; transform: rotate(var(--rot));
           background: linear-gradient(135deg, #ffedd5 0%, #fdba74 28%, #ea580c 66%, #7c2d12 100%);
-          box-shadow: .5px 1px 1.5px rgba(67,20,7,.55); }
+          box-shadow: .4px .8px 1px rgba(67,20,7,.5); }
         .jp-loose { animation: jp-drift 9s ease-in-out infinite; }
         .jp-rise { opacity: 0; animation: jp-rise 1s cubic-bezier(.22,1,.36,1) forwards; }
         @media (prefers-reduced-motion: reduce) {
           html { scroll-behavior: auto; }
-          .jp-rot { animation: none; transform: rotate(-20deg); }
           .jp-loose { animation: none; }
           .jp-rise { opacity: 1; animation: none; }
         }
       `}</style>
 
       {/* Top bar */}
-      <header className="mx-auto flex max-w-[1760px] items-center gap-6 px-6 py-6 sm:px-12">
-        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-baseline gap-2.5" aria-label="Jagdish Polymers, back to top">
-          <span className="text-[32px] font-semibold leading-none tracking-tight text-orange-600">jp</span>
-          <span className="hidden text-[11px] font-medium uppercase tracking-[0.22em] text-orange-500 sm:inline">Jagdish Polymers</span>
+      <header className="mx-auto flex max-w-[1760px] items-center gap-8 px-6 py-5 sm:px-12">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-3" aria-label="Jagdish Polymers, back to top">
+          <span className="text-[56px] font-bold leading-none tracking-tight text-orange-600">jp</span>
+          <span className="hidden flex-col text-left leading-none sm:flex">
+            <span className="text-[17px] font-semibold uppercase tracking-[0.18em] text-orange-600">Jagdish</span>
+            <span className="mt-1 text-[17px] font-semibold uppercase tracking-[0.18em] text-orange-600">Polymers</span>
+          </span>
         </button>
-        <nav className="ml-auto flex items-center gap-8 sm:gap-10" aria-label="Main">
-          <button type="button" onClick={() => scrollToId("about")} className={navBtn}>About us</button>
-          {hasContact && (
-            <button type="button" onClick={() => scrollToId("contact")} className={navBtn}>Contact</button>
-          )}
+        <nav className="ml-auto hidden items-center gap-9 lg:flex" aria-label="Main">
+          {NAV.map((item) => (
+            <button key={item.label} type="button" onClick={() => goTo(item)} className={navBtn}>
+              {item.label}
+            </button>
+          ))}
         </nav>
       </header>
 
+      {/* Mobile nav */}
+      <nav className="mx-auto flex flex-wrap gap-x-6 gap-y-2 px-6 pb-2 lg:hidden" aria-label="Main mobile">
+        {NAV.map((item) => (
+          <button key={item.label} type="button" onClick={() => goTo(item)} className={navBtn}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
       {/* Hero */}
-      <main className="mx-auto max-w-[1760px] px-3 pb-6 sm:px-6">
+      <main className="mx-auto max-w-[1760px] px-3 pb-6 pt-4 sm:px-6">
         <section
+          ref={heroRef}
           className="relative min-h-[680px] overflow-hidden rounded-[32px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5 lg:min-h-[705px]"
-          style={{ "--r": "clamp(90px, 11.2vw, 205px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
+          style={{ "--r": "clamp(90px, 11vw, 200px)", background: "linear-gradient(155deg, #ea580c 0%, #c2410c 55%, #9a3412 100%)" }}
         >
-          <div aria-hidden="true" className="absolute left-[78%] top-[26%] h-0 w-0 lg:left-[52%] lg:top-[52%]">
-            <div className="jp-rot">
-              <div className="jp-plane" />
-              <div className="jp-solid"><div className="jp-sphere" /></div>
+          {/* Scene: sphere + granules. The wipe layer reveals or hides it along the rotating line. */}
+          <div ref={wipeRef} aria-hidden="true" className="absolute inset-0 will-change-[clip-path]">
+            <div className="jp-sphere" style={{ left: "60%", top: "50%" }} />
+            <div className="absolute" style={{ left: "60%", top: "50%", width: 0, height: 0 }}>
               {pellets.map((p, i) => (
                 <span
                   key={i}
@@ -271,6 +336,7 @@ export default function LoginPage() {
           </div>
         </section>
       )}
+      {!hasContact && <div id="contact" className="scroll-mt-6" />}
 
       <footer className="border-t border-orange-100 py-8 text-center text-sm text-slate-400">
         © {new Date().getFullYear()} Jagdish Polymers
