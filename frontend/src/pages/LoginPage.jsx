@@ -47,8 +47,7 @@ function rrect(ctx, x, y, w, h, rad) {
    The rotating line keeps one half of the disc, so the heap is always flush against the line.
    Each pellet is a short cylinder seen from above: dark side, lit top face, dark contact shadow.
    Sizes follow the reference: sphere radius r = 10.7% of the hero width, pellet length ~ 0.07 r. */
-function paintGranules(canvas, W, H, px, py, r) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+function paintGranules(canvas, W, H, px, py, r, dpr) {
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   canvas.style.width = `${W}px`;
@@ -59,8 +58,8 @@ function paintGranules(canvas, W, H, px, py, r) {
 
   // dark bed under the heap, so the gaps between granules are deep like in the reference
   const bed = ctx.createRadialGradient(px, py, 0, px, py, r * 0.66);
-  bed.addColorStop(0, "rgba(22,7,2,.55)");
-  bed.addColorStop(0.75, "rgba(22,7,2,.4)");
+  bed.addColorStop(0, "rgba(22,7,2,.3)");
+  bed.addColorStop(0.75, "rgba(22,7,2,.26)");
   bed.addColorStop(1, "rgba(22,7,2,0)");
   ctx.fillStyle = bed;
   ctx.beginPath();
@@ -73,21 +72,24 @@ function paintGranules(canvas, W, H, px, py, r) {
     const a = rand() * Math.PI * 2;
     return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
   };
-  for (let i = 0; i < 1450; i++) pts.push(polar(r * 0.6 * Math.sqrt(rand())));           // dense core
-  for (let i = 0; i < 420; i++) pts.push(polar(r * (0.54 + 0.32 * Math.pow(rand(), 1.6)))); // thinning edge
-  for (let i = 0; i < 34; i++) pts.push(polar(r * (0.95 + 0.28 * Math.pow(rand(), 1.2))));  // loose spill
+  for (let i = 0; i < 980; i++) pts.push(polar(r * 0.62 * Math.sqrt(rand())));           // dense core
+  for (let i = 0; i < 270; i++) pts.push(polar(r * (0.55 + 0.33 * Math.pow(rand(), 1.6)))); // thinning edge
+  for (let i = 0; i < 28; i++) pts.push(polar(r * (0.95 + 0.28 * Math.pow(rand(), 1.2))));  // loose spill
   pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
 
-  // Most granules lie on their side (a curved barrel shaded across its width); some stand on end
-  // and show a flat oval top with a darker wall. Light comes from the top-left.
+  // Most granules lie on their side: a smooth barrel shaded across its width with a lighter flat end face.
+  // Some stand on end and show an oval top with a darker wall. Light comes from the top-left.
   const LX = -0.6, LY = -0.8;
-  const lit = ["#dc6c24", "#d6641e", "#e07329", "#d05c18"];
-  const midT = ["#c4540f", "#bc4f0e", "#cb5a14"];
-  const dark = ["#7e2f0a", "#762b09", "#86330b"];
-  const wallT = ["#8e350b", "#852f0a", "#933b0c"];
+  const litC = ["#d9691f", "#d4621b", "#dd7024", "#cf5c17"];
+  const midC = ["#c55612", "#bd5010", "#cb5b15"];
+  const darkC = ["#82300a", "#7a2c09", "#8a350b"];
+  const capC = ["#e07629", "#da6f24", "#e37d30"];
+  const wallC = ["#8e350b", "#852f0a", "#933b0c"];
+  const topC = ["#d2601a", "#cc5a15", "#d76720"];
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   for (const [x, y] of pts) {
-    const standing = rand() < 0.22;
-    const len = r * (0.05 + rand() * 0.013);
+    const standing = rand() < 0.18;
+    const len = r * (0.062 + rand() * 0.012);
     const ang = rand() * Math.PI;
     const ca = Math.cos(ang), sa = Math.sin(ang);
     ctx.save();
@@ -95,51 +97,58 @@ function paintGranules(canvas, W, H, px, py, r) {
 
     if (standing) {
       const w = len * 0.72;
-      const h = len * 0.62;
-      const depth = Math.max(1.2, len * 0.34);
-      const wall = wallT[Math.floor(rand() * wallT.length)];
-      ctx.save(); // contact shadow
-      ctx.translate(depth * 0.6, depth * 1.2);
-      ctx.fillStyle = "rgba(16,5,1,.5)";
+      const h = len * 0.6;
+      const depth = Math.max(1.2, len * 0.32);
+      const wall = pick(wallC);
+      ctx.fillStyle = "rgba(14,4,1,.6)"; // crisp contact shadow
       ctx.beginPath();
-      ctx.ellipse(0, 0, w / 2, h / 2, ang, 0, Math.PI * 2);
+      ctx.ellipse(depth * 0.5, depth * 1.2, w / 2, h / 2, ang, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
       for (let k = 3; k >= 1; k--) {
         ctx.fillStyle = wall;
         ctx.beginPath();
         ctx.ellipse(0, (depth * k) / 3, w / 2, h / 2, ang, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = lit[Math.floor(rand() * lit.length)];
+      ctx.fillStyle = pick(topC);
       ctx.beginPath();
       ctx.ellipse(0, 0, w / 2, h / 2, ang, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(255,196,150,.22)";
-      ctx.lineWidth = Math.max(0.5, r * 0.003);
+      ctx.strokeStyle = "rgba(30,9,2,.35)";
+      ctx.lineWidth = Math.max(0.5, r * 0.0035);
       ctx.stroke();
     } else {
       const w = len;
-      const h = len * (0.6 + rand() * 0.1);
-      const lx = LX * ca + LY * sa; // light direction inside the pellet's own frame
+      const h = len * (0.62 + rand() * 0.1);
+      const lx = LX * ca + LY * sa; // light direction in the pellet's own frame
       const ly = -LX * sa + LY * ca;
       const ext = (Math.abs(lx) * w + Math.abs(ly) * h) / 2;
+      const d = h * 0.14;
       ctx.rotate(ang);
-      ctx.shadowColor = "rgba(16,5,1,.6)";
-      ctx.shadowBlur = Math.max(1.4, r * 0.01);
-      ctx.shadowOffsetX = r * 0.006;
-      ctx.shadowOffsetY = r * 0.011;
-      const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
-      g.addColorStop(0, lit[Math.floor(rand() * lit.length)]);
-      g.addColorStop(0.38, midT[Math.floor(rand() * midT.length)]);
-      g.addColorStop(1, dark[Math.floor(rand() * dark.length)]);
-      ctx.fillStyle = g;
-      rrect(ctx, -w / 2, -h / 2, w, h, h * 0.3);
+
+      ctx.fillStyle = "rgba(14,4,1,.6)"; // crisp contact shadow toward the bottom-right
+      rrect(ctx, -w / 2 + (d * ca + d * 1.6 * sa), -h / 2 + (-d * sa + d * 1.6 * ca), w, h, h * 0.28);
       ctx.fill();
-      ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "rgba(30,9,2,.38)"; // crisp edge so neighbouring granules stay distinct
+
+      const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
+      g.addColorStop(0, pick(litC));
+      g.addColorStop(0.42, pick(midC));
+      g.addColorStop(1, pick(darkC));
+      ctx.fillStyle = g;
+      rrect(ctx, -w / 2, -h / 2, w, h, h * 0.28);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(30,9,2,.4)";
       ctx.lineWidth = Math.max(0.5, r * 0.0035);
       ctx.stroke();
+
+      // flat end face: a lighter oval at one end of the barrel
+      const sign = rand() < 0.5 ? -1 : 1;
+      ctx.fillStyle = pick(capC);
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(sign * (w / 2 - h * 0.17), 0, h * 0.2, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
@@ -244,7 +253,7 @@ export default function LoginPage() {
     const setup = () => {
       W = hero.clientWidth;
       H = hero.clientHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(24e6 / Math.max(1, W * H)), 5);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`;
@@ -255,7 +264,7 @@ export default function LoginPage() {
       py = desk ? H * 0.5 : H * 0.2;
       hs = Math.ceil(r * 2.9);
       heap = document.createElement("canvas"); // the heap is painted once, then only copied each frame
-      paintGranules(heap, hs, hs, hs / 2, hs / 2, r);
+      paintGranules(heap, hs, hs, hs / 2, hs / 2, r, dpr);
     };
 
     const frame = (now) => {
@@ -315,9 +324,12 @@ export default function LoginPage() {
       if (reduce) frame(performance.now());
     });
     ro.observe(hero);
+    const onZoom = () => setup();
+    window.addEventListener("resize", onZoom);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener("resize", onZoom);
     };
   }, []);
 
