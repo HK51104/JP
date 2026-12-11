@@ -58,9 +58,9 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
 
   // dark bed under the heap, so the gaps between granules are deep like in the reference
   const bed = ctx.createRadialGradient(px, py, 0, px, py, r * 0.66);
-  bed.addColorStop(0, "rgba(22,7,2,.3)");
-  bed.addColorStop(0.75, "rgba(22,7,2,.26)");
-  bed.addColorStop(1, "rgba(22,7,2,0)");
+  bed.addColorStop(0, "rgba(70,24,4,.32)");
+  bed.addColorStop(0.75, "rgba(70,24,4,.26)");
+  bed.addColorStop(1, "rgba(70,24,4,0)");
   ctx.fillStyle = bed;
   ctx.beginPath();
   ctx.arc(px, py, r * 0.66, 0, Math.PI * 2);
@@ -72,132 +72,115 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
     const a = rand() * Math.PI * 2;
     return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
   };
-  for (let i = 0; i < 980; i++) pts.push(polar(r * 0.62 * Math.sqrt(rand())));           // dense core
-  for (let i = 0; i < 270; i++) pts.push(polar(r * (0.55 + 0.33 * Math.pow(rand(), 1.6)))); // thinning edge
+  for (let i = 0; i < 1350; i++) pts.push(polar(r * 0.64 * Math.sqrt(rand())));           // dense core
+  for (let i = 0; i < 380; i++) pts.push(polar(r * (0.56 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
   for (let i = 0; i < 28; i++) pts.push(polar(r * (0.95 + 0.28 * Math.pow(rand(), 1.2))));  // loose spill
   pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
 
-  // Most granules lie on their side: a smooth barrel shaded across its width with a lighter flat end face.
-  // Some stand on end and show an oval top with a darker wall. Light comes from the top-left.
-  const LX = -0.6, LY = -0.8;
-  const litC = ["#d9691f", "#d4621b", "#dd7024", "#cf5c17"];
-  const midC = ["#c55612", "#bd5010", "#cb5b15"];
-  const darkC = ["#82300a", "#7a2c09", "#8a350b"];
-  const capC = ["#e07629", "#da6f24", "#e37d30"];
-  const wallC = ["#8e350b", "#852f0a", "#933b0c"];
-  const topC = ["#d2601a", "#cc5a15", "#d76720"];
+  // Each granule is a small angular chip: a light amber top face, a darker wall under it, and a dark shadow.
+  const topC = ["#ecaa66", "#e79f5a", "#f1b374", "#e29650", "#eba662"];
+  const topD = ["#d98a3d", "#d2823a", "#de9244"];
+  const wallC = ["#b45a1c", "#a95318", "#bd6220"];
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   for (const [x, y] of pts) {
-    const standing = rand() < 0.18;
-    const len = r * (0.062 + rand() * 0.012);
+    const len = r * (0.048 + rand() * 0.02);
+    const w = len;
+    const h = len * (0.55 + rand() * 0.4);
     const ang = rand() * Math.PI;
-    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const depth = Math.max(1.2, h * 0.44);
+    const cr = h * 0.12;
+    const wall = pick(wallC);
     ctx.save();
     ctx.translate(x, y);
 
-    if (standing) {
-      const w = len * 0.72;
-      const h = len * 0.6;
-      const depth = Math.max(1.2, len * 0.32);
-      const wall = pick(wallC);
-      ctx.fillStyle = "rgba(14,4,1,.6)"; // crisp contact shadow
-      ctx.beginPath();
-      ctx.ellipse(depth * 0.5, depth * 1.2, w / 2, h / 2, ang, 0, Math.PI * 2);
-      ctx.fill();
-      for (let k = 3; k >= 1; k--) {
-        ctx.fillStyle = wall;
-        ctx.beginPath();
-        ctx.ellipse(0, (depth * k) / 3, w / 2, h / 2, ang, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = pick(topC);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, w / 2, h / 2, ang, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(30,9,2,.35)";
-      ctx.lineWidth = Math.max(0.5, r * 0.0035);
-      ctx.stroke();
-    } else {
-      const w = len;
-      const h = len * (0.62 + rand() * 0.1);
-      const lx = LX * ca + LY * sa; // light direction in the pellet's own frame
-      const ly = -LX * sa + LY * ca;
-      const ext = (Math.abs(lx) * w + Math.abs(ly) * h) / 2;
-      const d = h * 0.14;
+    ctx.save(); // dark contact shadow toward the lower right
+    ctx.translate(depth * 0.7, depth * 1.35);
+    ctx.rotate(ang);
+    ctx.fillStyle = "rgba(60,20,4,.6)";
+    rrect(ctx, -w / 2, -h / 2, w, h, cr);
+    ctx.fill();
+    ctx.restore();
+
+    for (let k = 3; k >= 1; k--) { // wall, built up in steps so the chip reads as solid
+      ctx.save();
+      ctx.translate(0, (depth * k) / 3);
       ctx.rotate(ang);
-
-      ctx.fillStyle = "rgba(14,4,1,.6)"; // crisp contact shadow toward the bottom-right
-      rrect(ctx, -w / 2 + (d * ca + d * 1.6 * sa), -h / 2 + (-d * sa + d * 1.6 * ca), w, h, h * 0.28);
+      ctx.fillStyle = wall;
+      rrect(ctx, -w / 2, -h / 2, w, h, cr);
       ctx.fill();
-
-      const g = ctx.createLinearGradient(lx * ext, ly * ext, -lx * ext, -ly * ext);
-      g.addColorStop(0, pick(litC));
-      g.addColorStop(0.42, pick(midC));
-      g.addColorStop(1, pick(darkC));
-      ctx.fillStyle = g;
-      rrect(ctx, -w / 2, -h / 2, w, h, h * 0.28);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(30,9,2,.4)";
-      ctx.lineWidth = Math.max(0.5, r * 0.0035);
-      ctx.stroke();
-
-      // flat end face: a lighter oval at one end of the barrel
-      const sign = rand() < 0.5 ? -1 : 1;
-      ctx.fillStyle = pick(capC);
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.ellipse(sign * (w / 2 - h * 0.17), 0, h * 0.2, h * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
+
+    ctx.save(); // top face
+    ctx.rotate(ang);
+    const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    g.addColorStop(0, pick(topC));
+    g.addColorStop(1, pick(topD));
+    ctx.fillStyle = g;
+    rrect(ctx, -w / 2, -h / 2, w, h, cr);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(110,44,8,.35)";
+    ctx.lineWidth = Math.max(0.5, r * 0.003);
+    ctx.stroke();
+    ctx.restore();
+
     ctx.restore();
   }
 }
 
+const PORES = (() => {
+  const rand = mulberry32(5);
+  const out = [];
+  for (let i = 0; i < 34; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = Math.sqrt(rand()) * 0.88;
+    out.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, s: 0.006 + rand() * 0.012, big: i < 4 });
+  }
+  return out;
+})();
+
 function drawBall(ctx, px, py, r) {
-  ctx.save();
-  ctx.shadowColor = "rgba(25,7,2,.35)"; // soft halo on the plane
-  ctx.shadowBlur = r * 0.18;
-  ctx.fillStyle = "#a9400c";
+  ctx.save(); // soft shadow falling to the lower right
+  ctx.shadowColor = "rgba(80,26,4,.42)";
+  ctx.shadowBlur = r * 0.22;
+  ctx.shadowOffsetX = r * 0.08;
+  ctx.shadowOffsetY = r * 0.1;
+  ctx.fillStyle = "#d9690f";
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  const body = ctx.createRadialGradient(px - r * 0.25, py - r * 0.35, r * 0.1, px, py, r * 1.02);
-  body.addColorStop(0, "#c6510f");
-  body.addColorStop(0.55, "#ae420c");
-  body.addColorStop(0.9, "#8f350a");
-  body.addColorStop(1, "#7a2b08");
+  const body = ctx.createRadialGradient(px - r * 0.2, py - r * 0.38, r * 0.1, px, py, r * 1.02);
+  body.addColorStop(0, "#f3933a");
+  body.addColorStop(0.5, "#e47520");
+  body.addColorStop(0.85, "#c9590f");
+  body.addColorStop(1, "#ad480c");
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
 
-  const shade = ctx.createLinearGradient(px - r * 0.5, py - r * 0.5, px + r * 0.8, py + r * 0.9);
-  shade.addColorStop(0.45, "rgba(30,9,2,0)");
-  shade.addColorStop(1, "rgba(30,9,2,.3)");
+  const shade = ctx.createLinearGradient(px - r * 0.4, py - r * 0.5, px + r * 0.8, py + r * 0.9);
+  shade.addColorStop(0.4, "rgba(90,30,4,0)");
+  shade.addColorStop(1, "rgba(90,30,4,.3)");
   ctx.fillStyle = shade;
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // perimeter, visible on part of the circle only
-  const light = ctx.createLinearGradient(px - r, py - r, px, py);
-  light.addColorStop(0, "rgba(255,190,140,.38)");
-  light.addColorStop(1, "rgba(255,190,140,0)");
-  const darkRim = ctx.createLinearGradient(px + r, py + r, px, py);
-  darkRim.addColorStop(0, "rgba(25,7,2,.45)");
-  darkRim.addColorStop(1, "rgba(25,7,2,0)");
-  ctx.lineWidth = Math.max(1.5, r * 0.012);
-  ctx.strokeStyle = light;
-  ctx.beginPath();
-  ctx.arc(px, py, r - ctx.lineWidth / 2, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = darkRim;
-  ctx.beginPath();
-  ctx.arc(px, py, r - ctx.lineWidth / 2, 0, Math.PI * 2);
-  ctx.stroke();
+  // faint pits in the surface
+  for (const q of PORES) {
+    const cx = px + q.x * r, cy = py + q.y * r, rad = q.s * r;
+    ctx.fillStyle = q.big ? "rgba(70,24,4,.55)" : "rgba(110,40,6,.28)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rad * (q.big ? 1.6 : 1.2), rad * 0.8, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,190,130,.16)";
+    ctx.beginPath();
+    ctx.ellipse(cx - rad * 0.3, cy + rad * 0.5, rad * 1.1, rad * 0.4, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function Check() {
@@ -246,7 +229,7 @@ export default function LoginPage() {
     const ctx = canvas.getContext("2d");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const PERIOD = 100000; // ms per full turn
-    const START = (-80.5 * Math.PI) / 180;
+    const START = (-90 * Math.PI) / 180; // vertical at first, like the reference image
     let W = 0, H = 0, dpr = 1, px = 0, py = 0, r = 0, heap = null, hs = 0, raf = 0;
     const t0 = performance.now();
 
@@ -290,11 +273,11 @@ export default function LoginPage() {
       // circle side: slightly darker plane, soft shadow along the line, then the circle
       ctx.save();
       clipSide(1);
-      ctx.fillStyle = "rgba(22,6,2,.12)";
+      ctx.fillStyle = "rgba(100,32,4,.12)";
       ctx.fillRect(0, 0, W, H);
       const band = ctx.createLinearGradient(px, py, px + nx * r * 0.42, py + ny * r * 0.42);
-      band.addColorStop(0, "rgba(25,7,2,.2)");
-      band.addColorStop(1, "rgba(25,7,2,0)");
+      band.addColorStop(0, "rgba(80,26,4,.26)");
+      band.addColorStop(1, "rgba(80,26,4,0)");
       ctx.fillStyle = band;
       ctx.fillRect(0, 0, W, H);
       drawBall(ctx, px, py, r);
@@ -307,7 +290,7 @@ export default function LoginPage() {
       ctx.restore();
 
       // thin edge of the line
-      ctx.strokeStyle = "rgba(25,7,2,.4)";
+      ctx.strokeStyle = "rgba(90,30,4,.5)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(A[0], A[1]);
@@ -413,7 +396,7 @@ export default function LoginPage() {
         <section
           ref={heroRef}
           className="relative overflow-hidden rounded-[28px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5"
-          style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ea580c 0%, #c8470d 50%, #a53a0c 100%)" }}
+          style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ee7416 0%, #dc6010 50%, #bd480b 100%)" }}
         >
           <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0" />
 
@@ -426,7 +409,7 @@ export default function LoginPage() {
               >
                 Plastic raw material prices
               </h1>
-              <p className="jp-rise mt-7 max-w-xl text-[17px] font-light leading-8 text-orange-50 [text-shadow:0_1px_10px_rgba(60,16,4,.35)]" style={{ animationDelay: ".24s" }}>
+              <p className="jp-rise mt-7 max-w-xl text-[17px] font-normal leading-8 text-white [text-shadow:0_1px_10px_rgba(60,16,4,.35)]" style={{ animationDelay: ".24s" }}>
                 Live and historical prices for PP, HDPE, LDPE, PVC and EVA. Track the market, read AI summaries of what is moving, and ask the data directly.
               </p>
               <div className="jp-rise mt-10 flex flex-wrap gap-4" style={{ animationDelay: ".36s" }}>
