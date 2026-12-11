@@ -43,10 +43,8 @@ function rrect(ctx, x, y, w, h, rad) {
   ctx.closePath();
 }
 
-/* Granules are painted once on a canvas as a soft disc of matte pellets around the pivot.
-   The rotating line keeps one half of the disc, so the heap is always flush against the line.
-   Each pellet is a short cylinder seen from above: dark side, lit top face, dark contact shadow.
-   Sizes follow the reference: sphere radius r = 10.7% of the hero width, pellet length ~ 0.07 r. */
+/* Granules painted to match the reference: rich burnt-orange cylindrical pellets
+   with crisp dark crevices, warm lit top faces, and scattered outer pellets. */
 function paintGranules(canvas, W, H, px, py, r, dpr) {
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
@@ -56,14 +54,14 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  // dark bed under the heap, so the gaps between granules are deep like in the reference
-  const bed = ctx.createRadialGradient(px, py, 0, px, py, r * 0.66);
-  bed.addColorStop(0, "rgba(70,24,4,.32)");
-  bed.addColorStop(0.75, "rgba(70,24,4,.26)");
-  bed.addColorStop(1, "rgba(70,24,4,0)");
+  // Deep burnt-umber bed under the heap for strong contrast between pellets
+  const bed = ctx.createRadialGradient(px, py, 0, px, py, r * 0.72);
+  bed.addColorStop(0, "rgba(55, 16, 2, 0.55)");
+  bed.addColorStop(0.7, "rgba(65, 20, 3, 0.38)");
+  bed.addColorStop(1, "rgba(65, 20, 3, 0)");
   ctx.fillStyle = bed;
   ctx.beginPath();
-  ctx.arc(px, py, r * 0.66, 0, Math.PI * 2);
+  ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
   ctx.fill();
 
   const rand = mulberry32(21);
@@ -72,36 +70,41 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
     const a = rand() * Math.PI * 2;
     return [px + Math.cos(a) * rad, py + Math.sin(a) * rad];
   };
-  for (let i = 0; i < 1350; i++) pts.push(polar(r * 0.64 * Math.sqrt(rand())));           // dense core
-  for (let i = 0; i < 380; i++) pts.push(polar(r * (0.56 + 0.34 * Math.pow(rand(), 1.6)))); // thinning edge
-  for (let i = 0; i < 28; i++) pts.push(polar(r * (0.95 + 0.28 * Math.pow(rand(), 1.2))));  // loose spill
+
+  for (let i = 0; i < 1250; i++) pts.push(polar(r * 0.66 * Math.sqrt(rand()))); // dense core
+  for (let i = 0; i < 360; i++) pts.push(polar(r * (0.58 + 0.36 * Math.pow(rand(), 1.5)))); // thinning edge
+  for (let i = 0; i < 36; i++) pts.push(polar(r * (0.94 + 0.32 * Math.pow(rand(), 1.15)))); // loose spill
   pts.sort((m, n) => m[1] - n[1]); // upper ones first, lower ones overlap them
 
-  // Each granule is a small angular chip: a light amber top face, a darker wall under it, and a dark shadow.
-  const topC = ["#ecaa66", "#e79f5a", "#f1b374", "#e29650", "#eba662"];
-  const topD = ["#d98a3d", "#d2823a", "#de9244"];
-  const wallC = ["#b45a1c", "#a95318", "#bd6220"];
+  // Richer burnt-orange palette matching the reference image
+  const topC = ["#f3872f", "#eb7922", "#f6943d", "#e36e19", "#ef812a"];
+  const topD = ["#c8520b", "#bd4a08", "#d25b10"];
+  const wallC = ["#8c3104", "#7d2a03", "#9b3806"];
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+
   for (const [x, y] of pts) {
-    const len = r * (0.048 + rand() * 0.02);
+    const len = r * (0.052 + rand() * 0.022);
     const w = len;
-    const h = len * (0.55 + rand() * 0.4);
+    const h = len * (0.56 + rand() * 0.36);
     const ang = rand() * Math.PI;
-    const depth = Math.max(1.2, h * 0.44);
-    const cr = h * 0.12;
+    const depth = Math.max(1.5, h * 0.52);
+    const cr = h * 0.16;
     const wall = pick(wallC);
+
     ctx.save();
     ctx.translate(x, y);
 
-    ctx.save(); // dark contact shadow toward the lower right
-    ctx.translate(depth * 0.7, depth * 1.35);
+    // Crisp dark contact shadow toward the lower right
+    ctx.save();
+    ctx.translate(depth * 0.65, depth * 1.35);
     ctx.rotate(ang);
-    ctx.fillStyle = "rgba(60,20,4,.6)";
+    ctx.fillStyle = "rgba(42, 11, 1, 0.72)";
     rrect(ctx, -w / 2, -h / 2, w, h, cr);
     ctx.fill();
     ctx.restore();
 
-    for (let k = 3; k >= 1; k--) { // wall, built up in steps so the chip reads as solid
+    // Extruded cylinder wall
+    for (let k = 3; k >= 1; k--) {
       ctx.save();
       ctx.translate(0, (depth * k) / 3);
       ctx.rotate(ang);
@@ -111,7 +114,8 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
       ctx.restore();
     }
 
-    ctx.save(); // top face
+    // Lit top face with subtle specular edge
+    ctx.save();
     ctx.rotate(ang);
     const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
     g.addColorStop(0, pick(topC));
@@ -119,7 +123,8 @@ function paintGranules(canvas, W, H, px, py, r, dpr) {
     ctx.fillStyle = g;
     rrect(ctx, -w / 2, -h / 2, w, h, cr);
     ctx.fill();
-    ctx.strokeStyle = "rgba(110,44,8,.35)";
+
+    ctx.strokeStyle = "rgba(255, 195, 130, 0.25)";
     ctx.lineWidth = Math.max(0.5, r * 0.003);
     ctx.stroke();
     ctx.restore();
@@ -140,45 +145,48 @@ const PORES = (() => {
 })();
 
 function drawBall(ctx, px, py, r) {
-  ctx.save(); // soft shadow falling to the lower right
-  ctx.shadowColor = "rgba(80,26,4,.42)";
-  ctx.shadowBlur = r * 0.22;
-  ctx.shadowOffsetX = r * 0.08;
-  ctx.shadowOffsetY = r * 0.1;
-  ctx.fillStyle = "#d9690f";
+  // Grounded drop shadow toward the lower right
+  ctx.save();
+  ctx.shadowColor = "rgba(55, 16, 2, 0.55)";
+  ctx.shadowBlur = r * 0.24;
+  ctx.shadowOffsetX = r * 0.09;
+  ctx.shadowOffsetY = r * 0.12;
+  ctx.fillStyle = "#c9530b";
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  const body = ctx.createRadialGradient(px - r * 0.2, py - r * 0.38, r * 0.1, px, py, r * 1.02);
-  body.addColorStop(0, "#f3933a");
-  body.addColorStop(0.5, "#e47520");
-  body.addColorStop(0.85, "#c9590f");
-  body.addColorStop(1, "#ad480c");
+  // Smooth upper-left highlight to deep burnt-orange rim
+  const body = ctx.createRadialGradient(px - r * 0.24, py - r * 0.34, r * 0.06, px, py, r * 1.03);
+  body.addColorStop(0, "#f99c42");
+  body.addColorStop(0.42, "#ea751b");
+  body.addColorStop(0.8, "#c24e0a");
+  body.addColorStop(1, "#943504");
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
 
-  const shade = ctx.createLinearGradient(px - r * 0.4, py - r * 0.5, px + r * 0.8, py + r * 0.9);
-  shade.addColorStop(0.4, "rgba(90,30,4,0)");
-  shade.addColorStop(1, "rgba(90,30,4,.3)");
+  // Lower-right core shadow curve
+  const shade = ctx.createLinearGradient(px - r * 0.35, py - r * 0.45, px + r * 0.85, py + r * 0.9);
+  shade.addColorStop(0.38, "rgba(65, 18, 2, 0)");
+  shade.addColorStop(1, "rgba(65, 18, 2, 0.42)");
   ctx.fillStyle = shade;
   ctx.beginPath();
   ctx.arc(px, py, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // faint pits in the surface
+  // Subtle surface pits/pores with tiny lower rim highlights
   for (const q of PORES) {
     const cx = px + q.x * r, cy = py + q.y * r, rad = q.s * r;
-    ctx.fillStyle = q.big ? "rgba(70,24,4,.55)" : "rgba(110,40,6,.28)";
+    ctx.fillStyle = q.big ? "rgba(55, 16, 2, 0.65)" : "rgba(85, 28, 4, 0.32)";
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rad * (q.big ? 1.6 : 1.2), rad * 0.8, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rad * (q.big ? 1.5 : 1.15), rad * 0.85, -0.25, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(255,190,130,.16)";
+    ctx.fillStyle = "rgba(255, 195, 135, 0.2)";
     ctx.beginPath();
-    ctx.ellipse(cx - rad * 0.3, cy + rad * 0.5, rad * 1.1, rad * 0.4, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(cx - rad * 0.25, cy + rad * 0.45, rad * 1.05, rad * 0.38, -0.25, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -219,9 +227,6 @@ export default function LoginPage() {
   const heroRef = useRef(null);
   const canvasRef = useRef(null);
 
-  /* One canvas draws everything each frame: the plane shading, the soft shadow along the line,
-     the circle (one side of the line) and the heap of granules (the other side), so nothing flickers.
-     The line turns 360 degrees around a fixed pivot (the circle's centre). */
   useEffect(() => {
     const hero = heroRef.current;
     const canvas = canvasRef.current;
@@ -242,11 +247,11 @@ export default function LoginPage() {
       canvas.style.width = `${W}px`;
       canvas.style.height = `${H}px`;
       const desk = window.innerWidth >= 1024;
-      r = desk ? W * 0.107 : W * 0.2; // circle radius: 10.7% of the hero width, like the reference
+      r = desk ? W * 0.107 : W * 0.2;
       px = desk ? W * 0.502 : W * 0.74;
       py = desk ? H * 0.5 : H * 0.2;
       hs = Math.ceil(r * 2.9);
-      heap = document.createElement("canvas"); // the heap is painted once, then only copied each frame
+      heap = document.createElement("canvas");
       paintGranules(heap, hs, hs, hs / 2, hs / 2, r, dpr);
     };
 
@@ -270,28 +275,29 @@ export default function LoginPage() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
 
-      // circle side: slightly darker plane, soft shadow along the line, then the circle
+      // Circle side: subtle plane step + wide soft shadow cast by the vertical seam
       ctx.save();
       clipSide(1);
-      ctx.fillStyle = "rgba(100,32,4,.12)";
+      ctx.fillStyle = "rgba(85, 24, 2, 0.14)";
       ctx.fillRect(0, 0, W, H);
-      const band = ctx.createLinearGradient(px, py, px + nx * r * 0.42, py + ny * r * 0.42);
-      band.addColorStop(0, "rgba(80,26,4,.26)");
-      band.addColorStop(1, "rgba(80,26,4,0)");
+      const band = ctx.createLinearGradient(px, py, px + nx * r * 0.55, py + ny * r * 0.55);
+      band.addColorStop(0, "rgba(65, 18, 2, 0.34)");
+      band.addColorStop(0.45, "rgba(65, 18, 2, 0.12)");
+      band.addColorStop(1, "rgba(65, 18, 2, 0)");
       ctx.fillStyle = band;
       ctx.fillRect(0, 0, W, H);
       drawBall(ctx, px, py, r);
       ctx.restore();
 
-      // granule side
+      // Granule side
       ctx.save();
       clipSide(-1);
       ctx.drawImage(heap, px - hs / 2, py - hs / 2, hs, hs);
       ctx.restore();
 
-      // thin edge of the line
-      ctx.strokeStyle = "rgba(90,30,4,.5)";
-      ctx.lineWidth = 1;
+      // Crisp seam line with subtle highlight edge
+      ctx.strokeStyle = "rgba(75, 22, 2, 0.65)";
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(A[0], A[1]);
       ctx.lineTo(B[0], B[1]);
@@ -396,7 +402,7 @@ export default function LoginPage() {
         <section
           ref={heroRef}
           className="relative overflow-hidden rounded-[28px] text-white shadow-[0_40px_90px_-40px_rgba(194,65,12,.65)] ring-1 ring-black/5"
-          style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(160deg, #ee7416 0%, #dc6010 50%, #bd480b 100%)" }}
+          style={{ minHeight: "max(640px, 36.7vw)", background: "linear-gradient(155deg, #f17a18 0%, #db620f 52%, #b54508 100%)" }}
         >
           <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0" />
 
